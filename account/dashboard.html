@@ -2041,8 +2041,6 @@
     var raw = business.data.raw = business.data.raw || {};
     btn.disabled = true;
     btn.textContent = 'Sending…';
-    clearTimeout(autoSaveTimer);
-    autoSaveTimer = null;
     raw.draft = false;
     raw.sentToDesigner = true;
     raw.buildChoice = raw.buildChoice || 'designer';
@@ -2085,8 +2083,8 @@
       } catch (uiErr) { console.error('[sendToDesigner] UI error', uiErr); }
     }).catch(function(err) {
       console.error('[sendToDesigner] failed', err);
-      raw.draft = true;
-      raw.sentToDesigner = false;
+      business.data.raw.draft = true;
+      business.data.raw.sentToDesigner = false;
       btn.disabled = false;
       btn.textContent = 'Send to designer';
       alert('Couldn\'t send — ' + (err && err.message ? err.message : 'check your connection and try again.'));
@@ -3290,17 +3288,30 @@
   var hasPendingEdit = false;
 
   function scheduleAutoSave() {
+    // Copy the form into the account straight away, so anything else that saves
+    // (send to designer, plan or domain changes) includes what was just typed.
+    syncFormToBusiness();
     hasPendingEdit = true;
     clearTimeout(autoSaveTimer);
     autoSaveTimer = setTimeout(runAutoSave, 1800);
   }
 
-  function runAutoSave() {
-    if (autoSaveInFlight) { autoSaveQueued = true; return; }
-    if (!business) return;
-    autoSaveInFlight = true;
-    hasPendingEdit = false;
+  function showSaveError(show) {
+    var box = document.getElementById('saveError');
+    if (!box) {
+      if (!show) return;
+      box = document.createElement('div');
+      box.id = 'saveError';
+      box.setAttribute('role', 'alert');
+      box.style.cssText = 'position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:9999;width:max-content;max-width:90vw;background:#B42318;color:#fff;font-weight:600;font-size:14px;padding:12px 18px;border-radius:12px';
+      box.textContent = 'Your changes aren\u2019t saved yet. Keep this page open while we try again.';
+      document.body.appendChild(box);
+    }
+    box.hidden = !show;
+  }
 
+  function syncFormToBusiness() {
+    if (!business) return;
     var raw = Object.assign({}, (business.data && business.data.raw) || {}, {
       name: document.getElementById('fName').value.trim() || ((business.data && business.data.raw && business.data.raw.name) || ''),
       tagline: document.getElementById('fCategory').value,
@@ -3332,40 +3343,56 @@
     // older site templates read a single link; Trustpilot wins because it shows a badge
     raw.reviewLink = raw.trustpilotLink || raw.googleLink;
     raw.reviewSource = raw.trustpilotLink ? 'Trustpilot' : raw.googleLink ? 'Google' : null;
+    raw.gallery = media.gallery.slice();
+
+    business.data = Object.assign({}, business.data || {}, { raw: raw, slug: slug, name: raw.name || business.name || '', updatedAt: new Date().toISOString() });
+  }
+
+  function runAutoSave() {
+    if (autoSaveInFlight) { autoSaveQueued = true; return; }
+    if (!business) return;
+    autoSaveInFlight = true;
+    hasPendingEdit = false;
+    syncFormToBusiness();
 
     // Upload any pending images first, then save
     var uploadTasks = [];
     if (pendingUploads.logo) {
       var logoFile = pendingUploads.logo;
-      uploadTasks.push(uploadMedia(logoFile, 'logo').then(function(url) { if (!url) return; raw.logoImage = url; pendingUploads.logo = null; media.logoImage = url; renderMediaThumbs(); }));
+      uploadTasks.push(uploadMedia(logoFile, 'logo').then(function(url) { if (!url) return; business.data.raw.logoImage = url; pendingUploads.logo = null; media.logoImage = url; renderMediaThumbs(); }));
     }
     if (pendingUploads.hero) {
       var heroFile = pendingUploads.hero;
-      uploadTasks.push(uploadMedia(heroFile, 'hero').then(function(url) { if (!url) return; raw.heroImage = url; pendingUploads.hero = null; media.heroImage = url; renderMediaThumbs(); }));
+      uploadTasks.push(uploadMedia(heroFile, 'hero').then(function(url) { if (!url) return; business.data.raw.heroImage = url; pendingUploads.hero = null; media.heroImage = url; renderMediaThumbs(); }));
     }
     if (pendingUploads.gallery.length) {
       var galleryFiles = pendingUploads.gallery.slice();
       pendingUploads.gallery = [];
       galleryFiles.forEach(function(f) {
-        uploadTasks.push(uploadMedia(f, 'gallery').then(function(url) { if (!url) return; media.gallery.push(url); raw.gallery = media.gallery.slice(); renderGallery(); }));
+        uploadTasks.push(uploadMedia(f, 'gallery').then(function(url) { if (!url) return; media.gallery.push(url); business.data.raw.gallery = media.gallery.slice(); renderGallery(); }));
       });
     }
-    raw.gallery = media.gallery.slice();
 
     Promise.all(uploadTasks).then(function() {
-      var record = Object.assign({}, (business.data || {}), { raw: raw, slug: slug, name: raw.name || business.name || '', updatedAt: new Date().toISOString() });
+      var record = Object.assign({}, business.data, { updatedAt: new Date().toISOString() });
       return authenticatedFetch(SUPABASE_URL + '/rest/v1/rpc/upsert_business', {
         method: 'POST',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ p_id: slug, p_name: record.name, p_user_id: session.user_id, p_data: record, p_updated_at: record.updatedAt })
       });
     }).then(function(res) {
+      if (!res.ok) throw new Error('Save failed (' + res.status + ')');
+      showSaveError(false);
       autoSaveInFlight = false;
       if (autoSaveQueued) { autoSaveQueued = false; runAutoSave(); }
     }).catch(function(err) {
       console.warn('[autoSave] error', err);
       autoSaveInFlight = false;
+      autoSaveQueued = false;
       hasPendingEdit = true;
+      showSaveError(true);
+      clearTimeout(autoSaveTimer);
+      autoSaveTimer = setTimeout(runAutoSave, 5000);
     });
   }
 
