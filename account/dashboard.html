@@ -795,8 +795,9 @@
 
         <div class="info-card" id="pwdCard" hidden>
           <form id="pwdForm">
+            <p id="pwdPrompt" hidden style="margin:0;font-weight:600">Details sent. Add a password so you can come back and see your preview.</p>
             <div class="acct-field" style="margin-top:10px">
-              <label for="fNewPassword">New password</label>
+              <label for="fNewPassword" id="pwdLabel">New password</label>
               <input type="password" id="fNewPassword" autocomplete="new-password" minlength="6" placeholder="••••••••">
               <div class="acct-pwd-show">
                 <input type="checkbox" id="pwdShowToggle">
@@ -1016,6 +1017,13 @@
             <span class="path-card-desc">Under 10 minutes. Enter your details, hours, services and photos yourself.</span>
           </button>
         </div>
+      </div>
+      <div id="pathNameScreen" hidden>
+        <form id="pathNameForm">
+          <h2 style="margin:0 0 14px">What’s your business called?</h2>
+          <div class="acct-field"><input type="text" id="pathBusinessName" aria-label="Business name" placeholder="e.g. Sisko Hair" autocomplete="organization" required></div>
+          <button type="submit" class="upgrade-btn" id="pathNameBtn">Continue</button>
+        </form>
       </div>
       <div id="pathAutoScreen" hidden>
         <button type="button" class="path-back" id="pathAutoBack">‹ Back</button>
@@ -1290,6 +1298,44 @@
   function escapeHTML(value) {
     return String(value || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
+  // "Welcome, <business name>" at the top of the builder screens.
+  function greetBusiness() {
+    var name = ((business && business.data && business.data.raw && business.data.raw.name) || (business && business.name) || '').trim();
+    if (!name || name.indexOf('@') > -1 || isAdminView) return;
+    if (!document.querySelector('.bs-welcome')) {
+      var spots = [document.getElementById('websiteEditorHeader'), document.querySelector('#pathPickScreen .path-title'), document.getElementById('pathAutoBack')];
+      document.querySelectorAll('.builder-section .section-head').forEach(function (head) { spots.push(head.nextElementSibling); });
+      spots.forEach(function (spot) {
+        if (!spot) return;
+        var line = document.createElement('p');
+        line.className = 'bs-welcome';
+        line.style.cssText = 'margin:0 0 8px;color:var(--accent);font-weight:800;font-size:15px';
+        spot.parentNode.insertBefore(line, spot);
+      });
+    }
+    document.querySelectorAll('.bs-welcome').forEach(function (line) { line.textContent = 'Welcome, ' + name; });
+  }
+
+  // Accounts made from the homepage have no password of their own yet.
+  function labelPassword() {
+    var adding = needsPassword();
+    document.getElementById('pwdCardToggle').textContent = adding ? 'Add password' : 'Change password';
+    document.getElementById('pwdSubmit').textContent = adding ? 'Save password' : 'Save new password';
+    document.getElementById('pwdLabel').textContent = adding ? 'Password' : 'New password';
+    document.getElementById('fNewPassword').placeholder = adding ? 'At least 6 characters' : '••••••••';
+    if (!adding) document.getElementById('pwdPrompt').hidden = true;
+  }
+
+  // Once their details are sent, take them to the password area.
+  function askForPassword() {
+    if (!needsPassword()) return;
+    labelPassword();
+    showAccountTab();
+    document.getElementById('pwdPrompt').hidden = false;
+    document.getElementById('pwdCard').hidden = false;
+    document.getElementById('pwdCard').scrollIntoView({ block: 'nearest' });
+  }
+
   // ---------------- change password ----------------
   (function () {
     var toggleBtn = document.getElementById('pwdCardToggle');
@@ -1334,7 +1380,10 @@
             return;
           }
           pwdInput.value = '';
-          pwdStatus.textContent = 'Password updated.';
+          var added = needsPassword();
+          localStorage.removeItem('bs_needs_password');
+          labelPassword();
+          pwdStatus.textContent = added ? 'Password saved.' : 'Password updated.';
           pwdStatus.className = 'acct-status ok';
         })
         .catch(function () {
@@ -1907,6 +1956,8 @@
     } else if (renderDraftBanner()) showWebsiteTab();
     else showMessagesTab();
     document.documentElement.classList.add('bs-ready');
+    labelPassword();
+    greetBusiness();
     showPathChoice();
   }
 
@@ -1916,6 +1967,7 @@
     // Already chose (e.g. signed up via app) — skip; never shown to admin
     if (isAdminView) return;
     if (raw.buildChoice || raw.sentToDesigner || typeof raw.draft === 'boolean' || getPreviewUrl() || isLive) return;
+    document.getElementById('pathNameScreen').hidden = true;
     document.getElementById('pathPickScreen').hidden = false;
     document.getElementById('pathAutoScreen').hidden = true;
     document.getElementById('pathChoiceVeil').hidden = false;
@@ -2007,6 +2059,7 @@
           updateWebsiteAppHeader();
           renderWelcomeMessage();
           showMessagesTab();
+          askForPassword();
         })
         .catch(function(err) {
           sendBtn.disabled = false;
@@ -2080,6 +2133,7 @@
         updatePreviewCard();
         updateWebsiteAppHeader();
         showMessagesTab();
+        askForPassword();
       } catch (uiErr) { console.error('[sendToDesigner] UI error', uiErr); }
     }).catch(function(err) {
       console.error('[sendToDesigner] failed', err);
@@ -2093,7 +2147,7 @@
 
   function renderWelcomeMessage() {
     var raw = (business && business.data && business.data.raw) || {};
-    var firstName = (raw.fullName || raw.name || '').trim().split(' ')[0] || 'there';
+    var firstName = (raw.fullName || '').trim().split(' ')[0] || (raw.name || '').trim() || 'there';
     var body = 'Hey ' + firstName + ', welcome to BrightSite! I\'m Tom, your designer.\n\n• Head to the Website tab and fill in each info card with as much as you can\n• The more you add, the better your website will be\n• Got ideas or requests? Send them here as notes anytime';
     var wrap = document.getElementById('msgsWelcome');
     var bubble = document.getElementById('msgsWelcomeBubble');
@@ -3459,7 +3513,30 @@
       .catch(function(err) { console.error('[loadBusiness] error:', err); showSetup(); });
   }
 
+  function needsPassword() {
+    return !isAdminView && !!session.user_id && localStorage.getItem('bs_needs_password') === session.user_id;
+  }
+
+  function showNameQuestion() {
+    document.getElementById('loadingScreen').hidden = true;
+    appBody().hidden = false; // the phone layout keeps this question inside it
+    document.documentElement.classList.add('bs-ready');
+    document.getElementById('pathPickScreen').hidden = true;
+    document.getElementById('pathAutoScreen').hidden = true;
+    document.getElementById('pathNameScreen').hidden = false;
+    document.getElementById('pathChoiceVeil').hidden = false;
+  }
+
+  document.getElementById('pathNameForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var name = document.getElementById('pathBusinessName').value.trim();
+    if (!name) return;
+    document.getElementById('pathNameBtn').disabled = true;
+    createSetupBusiness(name, slugify(name) || 'business');
+  });
+
   function showSetup() {
+    if (needsPassword() && !localStorage.getItem('bs_pending_business_name')) { showNameQuestion(); return; }
     createSetupBusiness(
       params.get('name') || localStorage.getItem('bs_pending_business_name') || (session.email || '').split('@')[0],
       params.get('slug') || localStorage.getItem('bs_pending_slug') || ''

@@ -152,6 +152,7 @@
   } catch (e) {}
 
   function setMode(signup) {
+    if (isQuick) leaveQuick();
     isForgot = false;
     isSignup = signup;
     passwordInput.closest('.acct-field').style.display = '';
@@ -239,6 +240,8 @@
 
   form.addEventListener('submit', function (e) {
     e.preventDefault();
+
+    if (isQuick) { quickSignup(); return; }
 
     if (isForgot) {
       var forgotEmail = emailInput.value.trim();
@@ -342,6 +345,75 @@
     });
   });
 
+  // Coming from the homepage we create the account straight away, with a
+  // random password they replace after sending their details.
+  var isQuick = isSignup && params.get('flow') === '3' && !!emailParam;
+
+  function quickScreen(heading, message, askEmail) {
+    title.textContent = heading;
+    sub.textContent = message;
+    prefillEmailEl.classList.remove('show');
+    emailField.style.display = askEmail ? '' : 'none';
+    passwordInput.closest('.acct-field').style.display = 'none';
+    googleWrap.style.display = askEmail ? '' : 'none';
+    googleBtn.style.display = askEmail ? '' : 'none';
+    modeToggle.style.display = askEmail ? '' : 'none';
+    termsNote.style.display = askEmail ? '' : 'none';
+    submitBtn.style.display = askEmail ? '' : 'none';
+    submitBtn.textContent = 'Continue';
+    submitBtn.disabled = false;
+  }
+
+  // Back to the ordinary password screen.
+  function leaveQuick() {
+    isQuick = false;
+    emailField.style.display = '';
+    modeToggle.style.display = '';
+    submitBtn.style.display = '';
+    submitBtn.disabled = false;
+  }
+
+  function randomPassword() {
+    var bytes = new Uint8Array(24);
+    crypto.getRandomValues(bytes);
+    return 'Bs1!' + Array.prototype.map.call(bytes, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+  }
+
+  function quickSignup() {
+    var email = emailInput.value.trim();
+    quickScreen('Setting up your account', 'One moment…', false);
+    showStatus('');
+    emailProblem(email).then(function (problem) {
+      if (problem) { quickScreen('Check your email address', 'Correct it and carry on.', true); showStatus(problem, 'err'); return; }
+      return fetch(SUPABASE_URL + '/auth/v1/signup', {
+        method: 'POST',
+        headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email, password: randomPassword() })
+      })
+        .then(function (res) { return res.json().then(function (data) { return { res: res, data: data }; }); })
+        .then(function (r) {
+          var data = r.data;
+          if (!r.res.ok || !data.access_token) {
+            var message = friendlyError(data, r.res);
+            leaveQuick(); setMode(false); showStatus(message, 'err');
+            return;
+          }
+          localStorage.setItem('bs_session', JSON.stringify({ access_token: data.access_token, refresh_token: data.refresh_token, user_id: data.user.id, email: data.user.email || email }));
+          localStorage.setItem('bs_needs_password', data.user.id);
+          [['bs_pending_business_name', nameParam], ['bs_pending_business_type', typeParam], ['bs_pending_slug', slugParam]].forEach(function (p) {
+            if (p[1]) localStorage.setItem(p[0], p[1]); else localStorage.removeItem(p[0]);
+          });
+          fetch('https://brightsite-notify-lead.notify-lead-worker.workers.dev/new-signup', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: email, business_name: nameParam || undefined, business_type: typeParam || undefined, slug: slugParam || undefined }), keepalive: true
+          }).catch(function () {});
+          location.replace('dashboard.html' + (typeParam ? '?type=' + encodeURIComponent(typeParam) : ''));
+        });
+    }).catch(function () {
+      quickScreen('Set up your account', 'Press Continue to try again.', true);
+      showStatus('Network error — please try again.', 'err');
+    });
+  }
   // Catches typos (gmial.com) and made-up domains before an account is created.
   var COMMON_EMAIL_DOMAINS = ['gmail.com', 'googlemail.com', 'hotmail.com', 'hotmail.co.uk', 'outlook.com', 'live.com', 'live.co.uk', 'yahoo.com', 'yahoo.co.uk', 'icloud.com', 'me.com', 'aol.com', 'btinternet.com', 'sky.com', 'protonmail.com'];
   function editDistance(a, b) {
@@ -369,6 +441,8 @@
       })
       .catch(function () { return null; }); // never block signup because the check itself failed
   }
+
+  if (isQuick) quickSignup(); // last, so the email check above is ready
 })();
 </script>
 <script>
