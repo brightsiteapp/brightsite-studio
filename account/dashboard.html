@@ -739,6 +739,7 @@
   #editorDone{display:none !important}
   .website-panel.editing #editorDone{display:inline-flex !important}
   .section-head .section-title{margin:0;font-family:var(--display);font-size:16px;font-weight:800;color:var(--ink)}
+  #websitePanel.in-section .bs-welcome-list{display:none}
 </style>
 
 <body>
@@ -1308,7 +1309,7 @@
       spots.forEach(function (spot) {
         if (!spot) return;
         var line = document.createElement('p');
-        line.className = 'bs-welcome';
+        line.className = spot.id === 'websiteEditorHeader' ? 'bs-welcome bs-welcome-list' : 'bs-welcome';
         line.style.cssText = 'margin:0 0 8px;color:var(--accent);font-weight:800;font-size:15px';
         spot.parentNode.insertBefore(line, spot);
       });
@@ -1968,8 +1969,9 @@
     if (isAdminView) return;
     if (raw.buildChoice || raw.sentToDesigner || typeof raw.draft === 'boolean' || getPreviewUrl() || isLive) return;
     document.getElementById('pathNameScreen').hidden = true;
-    document.getElementById('pathPickScreen').hidden = false;
-    document.getElementById('pathAutoScreen').hidden = true;
+    // Came back part-way through Automatic: return to that page, not the choice.
+    document.getElementById('pathPickScreen').hidden = !!raw.autoStarted;
+    document.getElementById('pathAutoScreen').hidden = !raw.autoStarted;
     document.getElementById('pathChoiceVeil').hidden = false;
     // Pre-fill full name if we have it
     var nameEl = document.getElementById('pathFullName');
@@ -2006,13 +2008,22 @@
     }
     [fullNameEl, googleEl, fbEl, siteEl].forEach(function(el) { el.addEventListener('input', updateSend); });
 
+    function rememberAuto(on) {
+      var raw = business.data.raw = business.data.raw || {};
+      if (on) raw.autoStarted = true; else delete raw.autoStarted;
+      var record = Object.assign({}, (business.data || {}), { raw: raw, slug: slug, name: raw.name || business.name || '', updatedAt: new Date().toISOString() });
+      authenticatedFetch(SUPABASE_URL + '/rest/v1/rpc/upsert_business', { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ p_id: slug, p_name: record.name, p_user_id: session.user_id, p_data: record, p_updated_at: record.updatedAt }) }).catch(function(){});
+    }
+
     document.getElementById('pathChooseAuto').addEventListener('click', function() {
+      rememberAuto(true);
       pickScreen.hidden = true;
       autoScreen.hidden = false;
       fullNameEl.focus();
     });
 
     document.getElementById('pathAutoBack').addEventListener('click', function() {
+      rememberAuto(false);
       autoScreen.hidden = true;
       pickScreen.hidden = false;
     });
