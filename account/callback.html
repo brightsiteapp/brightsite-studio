@@ -69,6 +69,7 @@
       };
       console.log('[callback] session set:', { access_token: 'set', refresh_token: !!refreshToken, user_id: r.data.id });
       localStorage.setItem('bs_session', JSON.stringify(session));
+      if (r.data.user_metadata && r.data.user_metadata.needs_password) localStorage.setItem('bs_needs_password', r.data.id);
 
       // Create a stub businesses row so this user appears in admin immediately,
       // even before they complete onboarding. Uses ignore-duplicates so it's a no-op

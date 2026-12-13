@@ -1369,7 +1369,7 @@
       fetch(SUPABASE_URL + '/auth/v1/user', {
         method: 'PUT',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ password: password })
+        body: JSON.stringify({ password: password, data: { needs_password: false } })
       })
         .then(function (res) { return res.json().then(function (data) { return { res: res, data: data }; }); })
         .then(function (r) {

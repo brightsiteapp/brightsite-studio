@@ -69,6 +69,11 @@
         <input type="password" id="fPassword" required autocomplete="current-password" placeholder="••••••••" minlength="6">
         <p class="acct-forgot" id="forgotWrap"><button type="button" id="forgotBtn">Forgot password?</button></p>
       </div>
+      <div class="acct-field" id="codeField" style="display:none">
+        <label for="fCode">Code from the email</label>
+        <input type="text" id="fCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456">
+        <p class="acct-forgot"><button type="button" id="resendBtn">Send a new code</button></p>
+      </div>
       <button type="submit" class="acct-submit" id="acctSubmit">Log in</button>
       <div class="acct-status" id="acctStatus"></div>
     </form>
@@ -82,6 +87,8 @@
     <p class="acct-toggle" id="termsNote" style="display:none;font-size:12px">By creating an account you agree to our <a href="../terms.html" target="_blank" rel="noopener">Terms</a> and <a href="../terms.html#privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
 
     <div class="acct-toggle" id="modeToggle" style="margin-top:12px"></div>
+
+    <div class="acct-toggle" id="codeToggle" style="display:none"><button type="button" id="codeBtn">Email me a code instead</button></div>
 
     <div class="acct-toggle" id="backToLogin" style="display:none">
       <button type="button" id="backToLoginBtn">&larr; Back to log in</button>
@@ -108,6 +115,11 @@
   var submitBtn = document.getElementById('acctSubmit');
   var statusEl = document.getElementById('acctStatus');
   var termsNote = document.getElementById('termsNote');
+  var codeField = document.getElementById('codeField');
+  var codeInput = document.getElementById('fCode');
+  var codeToggle = document.getElementById('codeToggle');
+  var codeBtn = document.getElementById('codeBtn');
+  var isCode = false, codeSentTo = '';
   var toggleBtn = null;
   var toggleText = null;
   var emailField = document.getElementById('emailField');
@@ -154,6 +166,12 @@
   function setMode(signup) {
     if (isQuick) leaveQuick();
     isForgot = false;
+    isCode = false;
+    codeSentTo = '';
+    codeField.style.display = 'none';
+    codeToggle.style.display = signup ? 'none' : '';
+    codeBtn.textContent = 'Email me a code instead';
+    modeToggle.style.display = '';
     isSignup = signup;
     passwordInput.closest('.acct-field').style.display = '';
     googleWrap.style.display = '';
@@ -192,6 +210,7 @@
 
   function setForgotMode() {
     isForgot = true;
+    codeToggle.style.display = 'none';
     title.textContent = 'Reset your password';
     sub.textContent = "We'll email you a link to set a new one.";
     submitBtn.textContent = 'Send reset link';
@@ -210,6 +229,91 @@
   }
 
   forgotBtn.addEventListener('click', function () { setForgotMode(); });
+
+  // Log in with a one-time code, for anyone without a password yet.
+  function setCodeMode() {
+    isCode = true;
+    codeSentTo = '';
+    title.textContent = 'Log in with a code';
+    sub.textContent = 'We’ll email you a one-time code. No password needed.';
+    submitBtn.textContent = 'Send code';
+    submitBtn.disabled = false;
+    prefillEmailEl.classList.remove('show');
+    emailField.style.display = '';
+    codeField.style.display = 'none';
+    codeInput.value = '';
+    passwordInput.closest('.acct-field').style.display = 'none';
+    googleWrap.style.display = 'none';
+    googleBtn.style.display = 'none';
+    modeToggle.style.display = 'none';
+    codeBtn.textContent = 'Use my password';
+    statusEl.textContent = '';
+    statusEl.className = 'acct-status';
+  }
+
+  codeBtn.addEventListener('click', function () {
+    if (!isCode) { setCodeMode(); return; }
+    setMode(false);
+    passwordInput.closest('.acct-field').style.display = '';
+    googleWrap.style.display = '';
+    googleBtn.style.display = '';
+  });
+
+  function sendCode() {
+    var email = emailInput.value.trim();
+    if (!email) { showStatus('Enter your email.', 'err'); return; }
+    submitBtn.disabled = true;
+    showStatus('Sending…');
+    fetch(SUPABASE_URL + '/auth/v1/otp?redirect_to=' + encodeURIComponent(location.origin + '/account/callback.html'), {
+      method: 'POST',
+      headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email, create_user: false })
+    })
+      .then(function (res) {
+        submitBtn.disabled = false;
+        if (res.status === 429) { showStatus('Please wait a minute before asking for another code.', 'err'); return; }
+        if (res.status >= 500) { showStatus('We couldn’t send the email just now. Please try again.', 'err'); return; }
+        // Same message whether or not the address has an account.
+        codeSentTo = email;
+        codeField.style.display = '';
+        submitBtn.textContent = 'Log in';
+        showStatus('If that email has an account, a code is on its way. Check your spam folder too.', 'ok');
+        codeInput.focus();
+      })
+      .catch(function () { submitBtn.disabled = false; showStatus('Network error — please try again.', 'err'); });
+  }
+
+  function checkCode() {
+    var code = codeInput.value.replace(/\s/g, '');
+    if (!code) { showStatus('Enter the code from the email.', 'err'); return; }
+    submitBtn.disabled = true;
+    showStatus('Checking…');
+    fetch(SUPABASE_URL + '/auth/v1/verify', {
+      method: 'POST',
+      headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'email', email: codeSentTo, token: code })
+    })
+      .then(function (res) { return res.json().then(function (data) { return { res: res, data: data }; }); })
+      .then(function (r) {
+        var data = r.data;
+        if (!r.res.ok || !data.access_token) {
+          submitBtn.disabled = false;
+          showStatus('That code didn’t work. Check it, or ask for a new one.', 'err');
+          return;
+        }
+        localStorage.setItem('bs_session', JSON.stringify({ access_token: data.access_token, refresh_token: data.refresh_token, user_id: data.user.id, email: data.user.email || codeSentTo }));
+        if (data.user.user_metadata && data.user.user_metadata.needs_password) localStorage.setItem('bs_needs_password', data.user.id);
+        location.href = 'dashboard.html';
+      })
+      .catch(function () { submitBtn.disabled = false; showStatus('Network error — please try again.', 'err'); });
+  }
+
+  document.getElementById('resendBtn').addEventListener('click', function () { codeInput.value = ''; sendCode(); });
+
+  // Changing the address means a new code is needed.
+  emailInput.addEventListener('input', function () {
+    if (isCode && codeSentTo) setCodeMode();
+  });
   backToLoginBtn.addEventListener('click', function () { backToLogin.style.display = 'none'; modeToggle.style.display = ''; setMode(false); });
 
   var googleBtn = document.getElementById('googleBtn');
@@ -242,6 +346,7 @@
     e.preventDefault();
 
     if (isQuick) { quickSignup(); return; }
+    if (isCode) { if (codeSentTo) checkCode(); else sendCode(); return; }
 
     if (isForgot) {
       var forgotEmail = emailInput.value.trim();
@@ -388,14 +493,16 @@
       return fetch(SUPABASE_URL + '/auth/v1/signup', {
         method: 'POST',
         headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email, password: randomPassword() })
+        body: JSON.stringify({ email: email, password: randomPassword(), data: { needs_password: true } })
       })
         .then(function (res) { return res.json().then(function (data) { return { res: res, data: data }; }); })
         .then(function (r) {
           var data = r.data;
           if (!r.res.ok || !data.access_token) {
             var message = friendlyError(data, r.res);
-            leaveQuick(); setMode(false); showStatus(message, 'err');
+            leaveQuick(); setMode(false);
+            if (/already exists/i.test(message)) message = 'You already have an account. Log in, or ask us to email you a code.';
+            showStatus(message, 'err');
             return;
           }
           localStorage.setItem('bs_session', JSON.stringify({ access_token: data.access_token, refresh_token: data.refresh_token, user_id: data.user.id, email: data.user.email || email }));
