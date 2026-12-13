@@ -79,6 +79,8 @@
       Continue with Google
     </a>
 
+    <p class="acct-toggle" id="termsNote" style="display:none;font-size:12px">By creating an account you agree to our <a href="../terms.html" target="_blank" rel="noopener">Terms</a> and <a href="../terms.html#privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
+
     <div class="acct-toggle" id="modeToggle" style="margin-top:12px"></div>
 
     <div class="acct-toggle" id="backToLogin" style="display:none">
@@ -105,6 +107,7 @@
   var sub = document.getElementById('acctSub');
   var submitBtn = document.getElementById('acctSubmit');
   var statusEl = document.getElementById('acctStatus');
+  var termsNote = document.getElementById('termsNote');
   var toggleBtn = null;
   var toggleText = null;
   var emailField = document.getElementById('emailField');
@@ -160,6 +163,12 @@
       sub.textContent = 'Set up a login so you can manage your own website — services, prices, contact info and photos.';
       submitBtn.textContent = 'Sign up';
       passwordInput.autocomplete = 'new-password';
+      passwordInput.placeholder = 'At least 6 characters';
+      termsNote.style.display = '';
+      if (nameParam) {
+        title.textContent = 'Your preview is nearly ready';
+        sub.textContent = 'Choose a password to see its progress.';
+      }
       forgotWrap.style.display = 'none';
       modeToggle.innerHTML = 'Already have an account? <button type="button" id="switchModeBtn">Log in</button>';
     } else {
@@ -167,6 +176,8 @@
       sub.textContent = "Manage your website's services, prices, contact info and photos.";
       submitBtn.textContent = 'Log in';
       passwordInput.autocomplete = 'current-password';
+      passwordInput.placeholder = 'Your password';
+      termsNote.style.display = 'none';
       forgotWrap.style.display = '';
       modeToggle.innerHTML = "Don't have an account? <button type=\"button\" id=\"switchModeBtn\">Sign up</button>";
     }
@@ -191,6 +202,7 @@
     googleWrap.style.display = 'none';
     googleBtn.style.display = 'none';
     modeToggle.style.display = 'none';
+    termsNote.style.display = 'none';
     backToLogin.style.display = '';
     statusEl.textContent = '';
     statusEl.className = 'acct-status';
@@ -203,7 +215,10 @@
   var googleBtn = document.getElementById('googleBtn');
   googleBtn.addEventListener('click', function (e) {
     e.preventDefault();
-    if (slugParam) localStorage.setItem('bs_pending_slug', slugParam);
+    // Carry the homepage answers through the Google redirect.
+    [['bs_pending_business_name', nameParam], ['bs_pending_business_type', typeParam], ['bs_pending_slug', slugParam]].forEach(function (p) {
+      if (p[1]) localStorage.setItem(p[0], p[1]); else localStorage.removeItem(p[0]);
+    });
     var redirectTo = location.origin + '/account/callback.html';
     location.href = SUPABASE_URL + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(redirectTo);
   });

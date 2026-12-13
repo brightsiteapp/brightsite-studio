@@ -75,7 +75,9 @@
       // for existing users that already have a row.
       var userId = r.data.id;
       var userEmail = r.data.email || '';
-      fetch(SUPABASE_URL + '/rest/v1/businesses', {
+      // Skip it when they came from the homepage: the dashboard creates the real
+      // record from their business name and type.
+      if (!localStorage.getItem('bs_pending_business_name')) fetch(SUPABASE_URL + '/rest/v1/businesses', {
         method: 'POST',
         headers: {
           apikey: SUPABASE_ANON_KEY,

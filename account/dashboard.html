@@ -3440,7 +3440,7 @@
     return authenticatedFetch(url, { headers: authHeaders() })
       .then(function(res) { return res.json(); })
       .then(function(rows) {
-        var realRow = rows && Array.isArray(rows) && (rows.find(function(r) { return !(r.data && r.data.stub); }) || rows[0]);
+        var realRow = rows && Array.isArray(rows) && (rows.find(function(r) { return !(r.data && r.data.stub); }) || (localStorage.getItem('bs_pending_business_name') ? null : rows[0]));
         if (realRow) {
           business = realRow;
           slug = business.id;
@@ -3451,7 +3451,7 @@
           return authenticatedFetch(SUPABASE_URL + '/rest/v1/businesses?select=*&id=eq.' + encodeURIComponent(pendingSlug), { headers: authHeaders() })
             .then(function(r) { return r.json(); })
             .then(function(r2) {
-              if (r2 && r2.length) { business = r2[0]; slug = business.id; renderDashboard(); }
+              if (r2 && r2.length && (!r2[0].user_id || r2[0].user_id === session.user_id)) { business = r2[0]; slug = business.id; renderDashboard(); }
               else { showSetup(); }
             });
         }
@@ -3470,7 +3470,7 @@
     return (s || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
   }
 
-  function createSetupBusiness(pendingName, pendingSlug) {
+  function createSetupBusiness(pendingName, pendingSlug, pendingAttempt) {
     var name = (pendingName || '').trim();
     var chosenSlug = slugify(pendingSlug || name);
     var pendingType = params.get('type') || localStorage.getItem('bs_pending_business_type') || 'Professional Services';
@@ -3500,6 +3500,12 @@
         if (business) renderDashboard();
       })
       .catch(function(err) {
+        // Another business already has this web address: try the next one.
+        var attempt = pendingAttempt || 1;
+        if (/another account/i.test(err.message) && attempt < 6) {
+          createSetupBusiness(name, chosenSlug.replace(/-[2-6]$/, '').slice(0, 56) + '-' + (attempt + 1), attempt + 1);
+          return;
+        }
         console.error('[createSetupBusiness] error:', err);
         var provisional = { slug: chosenSlug, name: name, raw: { name: name, email: session.email || '', tagline: pendingType, services: [], gallery: [] }, updatedAt: new Date().toISOString() };
         business = { id: chosenSlug, name: name, user_id: session.user_id, data: provisional };
