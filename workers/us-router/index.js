@@ -12,7 +12,7 @@ const ORIGIN = 'https://brightsite.app';
 const MARKETING = new Set(['/', '/pricing', '/pricing.html', '/ourwork', '/ourwork.html', '/contact', '/contact.html', '/terms', '/terms.html', '/cookies', '/cookies.html']);
 const APP_PREFIXES = ['/account', '/checkout', '/domain-checkout', '/preview', '/invoices', '/beverley'];
 const BOT = /bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegram|linkedin|twitter|discord|preview/i;
-const US_PAGES = { '/pricing': '/pricing-us.html', '/pricing.html': '/pricing-us.html' };
+const US_PAGES = { '/pricing': '/pricing-us.html', '/pricing.html': '/pricing-us.html', '/affiliate': '/affiliate-us.html' };
 
 export default {
   async fetch(request) {
