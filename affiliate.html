@@ -50,7 +50,7 @@
   .page-hero .eyebrow{margin-bottom:8px;font-size:11px}
   .page-hero h1{font-size:clamp(24px,2.6vw,34px);line-height:1.15;margin-bottom:10px}
   .page-hero p{font-size:15px;line-height:1.5;margin:0 auto;max-width:640px}
-  .p-split{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:24px;align-items:start;max-width:1040px;margin:8px auto 0}
+  .p-split{display:block;max-width:1040px;margin:8px auto 0}
   .p-side{display:flex;flex-direction:column;gap:16px}
   .p-split .p-video video{max-width:100%}
   @media(max-width:820px){.p-split{grid-template-columns:1fr;gap:18px;margin-top:14px}.p-split .p-video{margin:0 auto;max-width:360px}}
@@ -94,12 +94,6 @@
   <section class="p-sec">
     <div class="wrap">
       <div class="p-split">
-        <div class="p-video">
-          <video controls playsinline preload="metadata" poster="partners/poster-v3.jpg" aria-label="A 25-second introduction from Tom at BrightSite">
-            <source src="partners/brightsite-partners-v3.mp4" type="video/mp4">
-            Your browser can't play this video. <a href="partners/brightsite-partners-v3.mp4">Download it</a>.
-          </video>
-        </div>
         <div class="p-side">
         <div class="p-card">
           <div class="kicker">The commission</div>
