@@ -51,7 +51,9 @@
   .page-hero h1{font-size:clamp(24px,2.6vw,34px);line-height:1.15;margin-bottom:10px}
   .page-hero p{font-size:15px;line-height:1.5;margin:0 auto;max-width:640px}
   .p-split{display:block;max-width:1040px;margin:8px auto 0}
-  .p-side{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+  .p-side{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:stretch}
+  .p-side > .p-card{display:flex;flex-direction:column}
+  .p-side > .p-card .p-note{margin-top:auto}
   .p-stack{display:flex;flex-direction:column;gap:16px}
   @media(max-width:820px){.p-side{grid-template-columns:1fr}}
   .p-split .p-video video{max-width:100%}
