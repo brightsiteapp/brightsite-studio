@@ -174,6 +174,19 @@
   .getstarted .err:empty{display:none}
   .brandrow .partner{height:64px;width:auto;display:block;mix-blend-mode:multiply}
   .brandrow .sep{height:44px}
+  .worth{display:inline-block;align-self:flex-start;background:var(--accent);color:#fff;font-weight:900;font-size:16px;border-radius:999px;padding:4px 14px;margin-top:-4px}
+  .covers{display:block;width:100%;max-width:420px;height:auto;margin-top:8px;mix-blend-mode:multiply}
+  @media(max-width:859px){
+    .covers{max-width:150px;margin-top:0}
+    h1{font-size:min(15vw,8.2dvh)}
+    .hero-grid{gap:14px;padding-top:16px}
+    .hero-grid > div:first-child{gap:10px}
+    .getstarted label{font-size:18px}
+    .getstarted input{padding:14px 16px}
+    .getstarted button.cta{padding:15px;font-size:19px}
+  }
+  .how{text-align:center;margin-top:2px;font-size:15px;font-weight:700}
+  .how a{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -191,20 +204,23 @@
       <div>
         <h1><span class="free">Free</span> website</h1>
         <p class="shape">Get your business seen</p>
+        <span class="worth">Worth &pound;250+</span>
         <div class="ticks">
           <div><i>&#10003;</i>Free domain</div>
           <div><i>&#10003;</i>Free logo</div>
           <div><i>&#10003;</i>Free Pro upgrade</div>
         </div>
+        <img class="covers" src="img/margarets-covers.jpg" alt="L25 Woolton Times and South Liverpool Times" width="900" height="699">
       </div>
 
       <div class="go">
         <form class="getstarted" id="startForm" novalidate>
-          <label for="startEmail">Build my free website</label>
+          <label for="startEmail">Enter your email to claim it</label>
           <input type="email" id="startEmail" name="email" placeholder="Your email address" autocomplete="email" inputmode="email" required>
-          <button class="cta" type="submit">Get started</button>
+          <button class="cta" type="submit">Claim my free website</button>
           <p class="err" id="startErr" role="alert"></p>
         </form>
+        <p class="how"><a href="/#how">How it works</a></p>
         <p class="note">Your code <b id="codeText">MARGARETS</b> is applied automatically.</p>
         <div class="tp" style="justify-content:center"><span class="tp-stars" aria-hidden="true">
           <svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><rect width="20" height="20" fill="#00b67a" rx="1.5"/><path d="M10 3.5l1.8 4 4.4.6-3.2 3.2.8 4.5-3.8-2-3.8 2 .8-4.5-3.2-3.2 4.4-.6z" fill="#fff"/></svg><svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><rect width="20" height="20" fill="#00b67a" rx="1.5"/><path d="M10 3.5l1.8 4 4.4.6-3.2 3.2.8 4.5-3.8-2-3.8 2 .8-4.5-3.2-3.2 4.4-.6z" fill="#fff"/></svg><svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><rect width="20" height="20" fill="#00b67a" rx="1.5"/><path d="M10 3.5l1.8 4 4.4.6-3.2 3.2.8 4.5-3.8-2-3.8 2 .8-4.5-3.2-3.2 4.4-.6z" fill="#fff"/></svg><svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><rect width="20" height="20" fill="#00b67a" rx="1.5"/><path d="M10 3.5l1.8 4 4.4.6-3.2 3.2.8 4.5-3.8-2-3.8 2 .8-4.5-3.2-3.2 4.4-.6z" fill="#fff"/></svg><svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><rect width="20" height="20" fill="#00b67a" rx="1.5"/><path d="M10 3.5l1.8 4 4.4.6-3.2 3.2.8 4.5-3.8-2-3.8 2 .8-4.5-3.2-3.2 4.4-.6z" fill="#fff"/></svg></span>
@@ -220,7 +236,10 @@
 
 <script>
 (function () {
-  var CODE = 'MARGARETS';
+  var CODES = { l25: 'L25TIMES', slt: 'SLTIMES' };
+  var m = (new URLSearchParams(location.search).get('m') || '').toLowerCase();
+  var CODE = CODES[m] || 'MARGARETS';
+  document.getElementById('codeText').textContent = CODE;
   try { localStorage.setItem('bs_ref', CODE); } catch (e) {}
   // Straight into the same one-step account setup the homepage uses.
   var form = document.getElementById('startForm'), input = document.getElementById('startEmail'), err = document.getElementById('startErr');
