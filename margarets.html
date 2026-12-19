@@ -152,6 +152,19 @@
     .cta{margin-top:8px;padding:11px;font-size:16px}
     footer{padding:6px 0 8px}
   }
+  .hero-grid{grid-template-columns:1fr !important;max-width:640px;align-content:start;gap:18px}
+  .go{margin-top:6px}
+  .go .cta{margin-top:0;font-size:22px;padding:20px}
+  .note{margin-top:12px;font-size:15px;color:var(--muted);text-align:center}
+  .note b{color:#1D4FD8;letter-spacing:.04em}
+  @media(max-width:859px){
+    .hero-grid{justify-content:flex-start;gap:22px;padding-top:28px}
+    .hero-grid > div:first-child{flex:none;justify-content:flex-start;gap:16px;padding-bottom:0}
+    .hero > .wrap{justify-content:flex-start}
+    .go .cta{font-size:20px;padding:18px}
+    .ticks div{font-size:15px}
+    .shape{font-size:24px}
+  }
 </style>
 </head>
 <body>
@@ -176,22 +189,14 @@
           <div><i>&#10003;</i>Free logo</div>
           <div><i>&#10003;</i>Free Pro upgrade</div>
         </div>
-        <div class="tp"><span class="tp-stars" aria-hidden="true">
-          <svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><rect width="20" height="20" fill="#00b67a" rx="1.5"/><path d="M10 3.5l1.8 4 4.4.6-3.2 3.2.8 4.5-3.8-2-3.8 2 .8-4.5-3.2-3.2 4.4-.6z" fill="#fff"/></svg><svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><rect width="20" height="20" fill="#00b67a" rx="1.5"/><path d="M10 3.5l1.8 4 4.4.6-3.2 3.2.8 4.5-3.8-2-3.8 2 .8-4.5-3.2-3.2 4.4-.6z" fill="#fff"/></svg><svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><rect width="20" height="20" fill="#00b67a" rx="1.5"/><path d="M10 3.5l1.8 4 4.4.6-3.2 3.2.8 4.5-3.8-2-3.8 2 .8-4.5-3.2-3.2 4.4-.6z" fill="#fff"/></svg><svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><rect width="20" height="20" fill="#00b67a" rx="1.5"/><path d="M10 3.5l1.8 4 4.4.6-3.2 3.2.8 4.5-3.8-2-3.8 2 .8-4.5-3.2-3.2 4.4-.6z" fill="#fff"/></svg><svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><rect width="20" height="20" fill="#00b67a" rx="1.5"/><path d="M10 3.5l1.8 4 4.4.6-3.2 3.2.8 4.5-3.8-2-3.8 2 .8-4.5-3.2-3.2 4.4-.6z" fill="#fff"/></svg></span>
-          <span class="tp-text">Rated <b>Excellent</b> on Trustpilot</span></div>
       </div>
 
-      <div>
-        <div class="card">
-          <span class="save">Worth &pound;250+</span>
-          <small>Your Margaret's Publishing code</small>
-          <div class="val">
-            <code id="codeText">MARGARETS</code>
-            <button type="button" id="copyBtn">Copy code</button>
-          </div>
-          <p>Choose the <b>Pro</b> plan and enter this at checkout. Your first domain is free for a year, the &pound;199 Pro build fee is waived and your logo is designed free. You only pay monthly hosting.</p>
-        </div>
-        <a class="cta" href="/">Build my free website</a>
+      <div class="go">
+        <a class="cta" href="/">Claim my free website</a>
+        <p class="note">Your code <b id="codeText">MARGARETS</b> is applied automatically.</p>
+        <div class="tp" style="justify-content:center"><span class="tp-stars" aria-hidden="true">
+          <svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><rect width="20" height="20" fill="#00b67a" rx="1.5"/><path d="M10 3.5l1.8 4 4.4.6-3.2 3.2.8 4.5-3.8-2-3.8 2 .8-4.5-3.2-3.2 4.4-.6z" fill="#fff"/></svg><svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><rect width="20" height="20" fill="#00b67a" rx="1.5"/><path d="M10 3.5l1.8 4 4.4.6-3.2 3.2.8 4.5-3.8-2-3.8 2 .8-4.5-3.2-3.2 4.4-.6z" fill="#fff"/></svg><svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><rect width="20" height="20" fill="#00b67a" rx="1.5"/><path d="M10 3.5l1.8 4 4.4.6-3.2 3.2.8 4.5-3.8-2-3.8 2 .8-4.5-3.2-3.2 4.4-.6z" fill="#fff"/></svg><svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><rect width="20" height="20" fill="#00b67a" rx="1.5"/><path d="M10 3.5l1.8 4 4.4.6-3.2 3.2.8 4.5-3.8-2-3.8 2 .8-4.5-3.2-3.2 4.4-.6z" fill="#fff"/></svg><svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><rect width="20" height="20" fill="#00b67a" rx="1.5"/><path d="M10 3.5l1.8 4 4.4.6-3.2 3.2.8 4.5-3.8-2-3.8 2 .8-4.5-3.2-3.2 4.4-.6z" fill="#fff"/></svg></span>
+          <span class="tp-text">Rated <b>Excellent</b> on Trustpilot</span></div>
       </div>
     </div>
   </div>
@@ -205,12 +210,6 @@
 (function () {
   var CODE = 'MARGARETS';
   try { localStorage.setItem('bs_ref', CODE); } catch (e) {}
-  var btn = document.getElementById('copyBtn');
-  btn.addEventListener('click', function () {
-    function done() { btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = 'Copy code'; }, 1800); }
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(CODE).then(done, done);
-    else done();
-  });
 })();
 </script>
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};</script><script defer src="/_vercel/insights/script.js"></script>
