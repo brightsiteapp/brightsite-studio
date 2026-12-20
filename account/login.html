@@ -108,6 +108,8 @@
   var emailParam = params.get('email') || '';
   var nameParam = params.get('name') || '';
   var typeParam = params.get('type') || '';
+  // Only the Margaret's page asks to skip the builder picker; any other visit to this page clears a leftover request
+  if (params.get('go') !== 'builder') localStorage.removeItem('bs_go_builder');
 
   var form = document.getElementById('acctForm');
   var title = document.getElementById('acctTitle');

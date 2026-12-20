@@ -1964,17 +1964,11 @@
 
   // ---------------- Automatic/Manual choice for new web signups ----------------
   function showPathChoice() {
+    localStorage.removeItem('bs_go_builder'); // the partner-page flag only skips the business-name question; it has done its job by now
     var raw = (business && business.data && business.data.raw) || {};
     // Already chose (e.g. signed up via app) — skip; never shown to admin
     if (isAdminView) return;
     if (raw.buildChoice || raw.sentToDesigner || typeof raw.draft === 'boolean' || getPreviewUrl() || isLive) return;
-    // Arrived from a partner page that wants people straight in BrightBuilder: skip the Automatic/BrightBuilder picker
-    if (localStorage.getItem('bs_go_builder') === '1') {
-      localStorage.removeItem('bs_go_builder');
-      document.getElementById('pathNameScreen').hidden = true;
-      document.getElementById('pathChooseManual').click();
-      return;
-    }
     document.getElementById('pathNameScreen').hidden = true;
     // Came back part-way through Automatic: return to that page, not the choice.
     document.getElementById('pathPickScreen').hidden = !!raw.autoStarted;
