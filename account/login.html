@@ -507,6 +507,7 @@
           }
           localStorage.setItem('bs_session', JSON.stringify({ access_token: data.access_token, refresh_token: data.refresh_token, user_id: data.user.id, email: data.user.email || email }));
           localStorage.setItem('bs_needs_password', data.user.id);
+          if (params.get('go') === 'builder') localStorage.setItem('bs_go_builder', '1'); else localStorage.removeItem('bs_go_builder');
           [['bs_pending_business_name', nameParam], ['bs_pending_business_type', typeParam], ['bs_pending_slug', slugParam]].forEach(function (p) {
             if (p[1]) localStorage.setItem(p[0], p[1]); else localStorage.removeItem(p[0]);
           });

@@ -257,7 +257,7 @@
     var email = input.value.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { err.textContent = 'Enter a valid email address.'; input.focus(); return; }
     err.textContent = '';
-    location.href = '/account/login.html?signup=1&flow=3&email=' + encodeURIComponent(email);
+    location.href = '/account/login.html?signup=1&flow=3&go=builder&email=' + encodeURIComponent(email);
   });
 })();
 </script>

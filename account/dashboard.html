@@ -1968,6 +1968,13 @@
     // Already chose (e.g. signed up via app) — skip; never shown to admin
     if (isAdminView) return;
     if (raw.buildChoice || raw.sentToDesigner || typeof raw.draft === 'boolean' || getPreviewUrl() || isLive) return;
+    // Arrived from a partner page that wants people straight in BrightBuilder: skip the Automatic/BrightBuilder picker
+    if (localStorage.getItem('bs_go_builder') === '1') {
+      localStorage.removeItem('bs_go_builder');
+      document.getElementById('pathNameScreen').hidden = true;
+      document.getElementById('pathChooseManual').click();
+      return;
+    }
     document.getElementById('pathNameScreen').hidden = true;
     // Came back part-way through Automatic: return to that page, not the choice.
     document.getElementById('pathPickScreen').hidden = !!raw.autoStarted;
@@ -2167,7 +2174,7 @@
 
   function populateBuilderFields(raw) {
     function setVal(id, v) { var el = document.getElementById(id); if (el) el.value = v || ''; }
-    setVal('fName', raw.name);
+    setVal('fName', raw.namePlaceholder ? '' : raw.name);
     setVal('fCategory', raw.tagline);
     // older web saves kept customer notes in `notes`, which otherwise holds the build-choice marker
     setVal('fDesignerNotes', raw.designerNotes || (raw.notes && !/^Build choice:/.test(raw.notes) ? raw.notes : ''));
@@ -3379,6 +3386,7 @@
     if (!business) return;
     var raw = Object.assign({}, (business.data && business.data.raw) || {}, {
       name: document.getElementById('fName').value.trim() || ((business.data && business.data.raw && business.data.raw.name) || ''),
+      namePlaceholder: !document.getElementById('fName').value.trim() && !!(business.data && business.data.raw && business.data.raw.namePlaceholder),
       tagline: document.getElementById('fCategory').value,
       phone: document.getElementById('fPhone').value.trim(),
       email: document.getElementById('fEmail2').value.trim(),
@@ -3547,7 +3555,7 @@
   });
 
   function showSetup() {
-    if (needsPassword() && !localStorage.getItem('bs_pending_business_name')) { showNameQuestion(); return; }
+    if (needsPassword() && !localStorage.getItem('bs_pending_business_name') && localStorage.getItem('bs_go_builder') !== '1') { showNameQuestion(); return; }
     createSetupBusiness(
       params.get('name') || localStorage.getItem('bs_pending_business_name') || (session.email || '').split('@')[0],
       params.get('slug') || localStorage.getItem('bs_pending_slug') || ''
@@ -3569,6 +3577,8 @@
     // A direct authenticated read can't see anon rows (user_id = null), which was
     // causing the old pre-check to fail silently and leave the business unclaimed.
     var record = { slug: chosenSlug, name: name, raw: { name: name, email: session.email || '', tagline: pendingType, services: [], gallery: [] }, updatedAt: new Date().toISOString() };
+    // Straight-to-builder signups have no name yet: the email prefix is only a placeholder until they type one in the builder
+    if (localStorage.getItem('bs_go_builder') === '1' && !localStorage.getItem('bs_pending_business_name')) record.raw.namePlaceholder = true;
     authenticatedFetch(SUPABASE_URL + '/rest/v1/rpc/upsert_business', {
       method: 'POST',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
