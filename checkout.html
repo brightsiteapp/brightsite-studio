@@ -160,7 +160,7 @@
     </div>
     <div class="plan-billing-toggle" id="billing-toggle">
       <button type="button" id="btn-monthly" aria-pressed="false">Monthly</button>
-      <button type="button" id="btn-annual" aria-pressed="true">Annual <span style="font-size:10px;background:#eaf0fe;color:var(--accent);padding:2px 6px;border-radius:20px;margin-left:3px">Save £36</span></button>
+      <button type="button" id="btn-annual" aria-pressed="true">Annual <span style="font-size:10px;background:#eaf0fe;color:var(--accent);padding:2px 6px;border-radius:20px;margin-left:3px" id="annual-save">Save £36</span></button>
     </div>
   </div>
 
@@ -242,8 +242,8 @@
 
   // Render add-on badges if selected
   var addonBadges = '';
-  if (addonBooking) addonBadges += '<span style="display:inline-block;margin-top:8px;margin-right:6px;padding:3px 10px;background:#EBF3FE;color:#2F7DED;border-radius:999px;font-size:11px;font-weight:700;">+ Booking form £19/mo</span>';
-  if (addonStore)   addonBadges += '<span style="display:inline-block;margin-top:8px;margin-right:6px;padding:3px 10px;background:#EBF3FE;color:#2F7DED;border-radius:999px;font-size:11px;font-weight:700;">+ Online store £19/mo</span>';
+  if (addonBooking) addonBadges += '<span style="display:inline-block;margin-top:8px;margin-right:6px;padding:3px 10px;background:#EBF3FE;color:#2F7DED;border-radius:999px;font-size:11px;font-weight:700;">+ Booking form <span class="addon-price">£19</span>/mo</span>';
+  if (addonStore)   addonBadges += '<span style="display:inline-block;margin-top:8px;margin-right:6px;padding:3px 10px;background:#EBF3FE;color:#2F7DED;border-radius:999px;font-size:11px;font-weight:700;">+ Online store <span class="addon-price">£19</span>/mo</span>';
   if (addonBadges) {
     var addonEl = document.createElement('div');
     addonEl.style.marginTop = '4px';
@@ -270,7 +270,9 @@
     var inf = (isUS ? US_PLAN_INFO : PLAN_INFO)[plan] || PLAN_INFO.essential;
     document.getElementById('plan-price').textContent = selectedAnnual ? inf.setupAnnual : inf.setupMonthly;
     if (isUS) {
-      document.getElementById('plan-note').textContent = selectedAnnual ? 'Annual: $264/yr ($22/mo)' : '';
+      document.getElementById('annual-save').textContent = 'Save $36';
+      document.querySelectorAll('.addon-price').forEach(function (el) { el.textContent = '$25'; });
+      document.getElementById('plan-note').textContent = selectedAnnual ? 'Annual: $264/yr ($22/mo)' : 'Switch to annual to save $36';
       return;
     }
     document.getElementById('plan-note').textContent = selectedAnnual
@@ -382,7 +384,7 @@
         if (mySeq !== loadSeq) return;
         clearTimeout(slowTimer);
         loadingEl.style.display = 'none';
-        errorEl.textContent = 'Could not load checkout: ' + err.message + '. Please try again.';
+        errorEl.textContent = /already ha/i.test(err.message) ? err.message : 'Could not load checkout: ' + err.message + '. Please try again.';
         errorEl.style.display = 'block';
       });
   }

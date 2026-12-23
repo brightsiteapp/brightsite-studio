@@ -20,6 +20,19 @@ export async function registerWithCloudflare(domain) {
   return json.result;
 }
 
+// Stripe retries its webhook when anything after the registration fails, so a domain that is already
+// in our Cloudflare account must count as done rather than being bought (and failing) again.
+export async function ensureRegistered(domain) {
+  for (const path of [`domains/${domain}`, `registrations/${domain}`]) {
+    const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/registrar/${path}`, {
+      headers: { Authorization: `Bearer ${CF_API_TOKEN}` },
+    });
+    const json = await res.json().catch(() => ({}));
+    if (res.ok && json.success && json.result?.expires_at) return json.result;
+  }
+  return registerWithCloudflare(domain);
+}
+
 const SITE_WORKER = 'https://brightsite-upload.notify-lead-worker.workers.dev';
 
 async function cf(path, init = {}) {
@@ -129,7 +142,8 @@ export async function markBusinessLive(slug, domain, publishOnPayment) {
     .eq('id', slug);
   if (updateError) throw updateError;
 
-  if (publishOnPayment && published) {
+  // only the first time: a webhook retry must not announce it again
+  if (publishOnPayment && published && !previous.published) {
     const businessName = row?.name || previous?.raw?.name || '';
     await notifyClientLive(supabase, slug, previous.pushToken, businessName, liveUrl);
   }
@@ -137,7 +151,9 @@ export async function markBusinessLive(slug, domain, publishOnPayment) {
 
 async function notifyClientLive(supabase, slug, pushToken, businessName, siteUrl) {
   const message = `🎉 Your website is live${siteUrl ? ` at ${siteUrl}` : ''}! Share it with everyone.`;
-  await supabase.from('messages').insert({ business_id: slug, sender: 'admin', body: message }).catch(() => {});
+  // Supabase returns errors rather than throwing, and its query has no .catch()
+  const { error } = await supabase.from('messages').insert({ business_id: slug, sender: 'admin', body: message });
+  if (error) console.error('Live message not saved:', error.message);
   if (!pushToken) return;
   await fetch('https://exp.host/--/api/v2/push/send', {
     method: 'POST',

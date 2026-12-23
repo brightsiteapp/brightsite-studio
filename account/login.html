@@ -355,12 +355,15 @@
       if (!forgotEmail) { showStatus('Enter your email.', 'err'); return; }
       submitBtn.disabled = true;
       showStatus('Sending…');
-      fetch(SUPABASE_URL + '/auth/v1/recover', {
+      fetch(SUPABASE_URL + '/auth/v1/recover?redirect_to=' + encodeURIComponent(location.origin + '/account/reset-password.html'), {
         method: 'POST',
         headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: forgotEmail, options: { redirect_to: location.origin + '/account/reset-password.html' } })
+        body: JSON.stringify({ email: forgotEmail })
       })
-        .then(function () {
+        .then(function (res) {
+          submitBtn.disabled = false;
+          if (res.status === 429) { showStatus('Too many tries. Wait a minute, then try again.', 'err'); return; }
+          if (!res.ok) { showStatus('Couldn\u2019t send the email. Please try again.', 'err'); return; }
           // Supabase always replies 200 here, whether or not the address
           // has an account — never reveal which, so this message covers both.
           showStatus('If that email has an account, a reset link is on its way.', 'ok');
@@ -534,13 +537,22 @@
       d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
     return d[a.length][b.length];
   }
+  // Real providers whose names happen to look like a misspelling of another one.
+  var REAL_EMAIL_DOMAINS = ['msn.com', 'gmx.com', 'gmx.co.uk', 'gmx.net', 'mac.com', 'mail.com', 'email.com', 'ymail.com', 'rocketmail.com', 'live.ie', 'yahoo.ie', 'yahoo.ca', 'hotmail.fr', 'proton.me', 'pm.me', 'fastmail.com', 'talktalk.net', 'virginmedia.com', 'ntlworld.com', 'blueyonder.co.uk'];
+  var confirmedEmail = '';
   function emailProblem(email) {
     var m = /^[^\s@]+@([a-z0-9-]+(\.[a-z0-9-]+)+)$/i.exec(email);
     if (!m) return Promise.resolve('Enter a valid email address.');
     var domain = m[1].toLowerCase();
-    if (COMMON_EMAIL_DOMAINS.indexOf(domain) === -1) {
+    // Asked once; sending the same address again means it was right.
+    if (COMMON_EMAIL_DOMAINS.concat(REAL_EMAIL_DOMAINS).indexOf(domain) === -1 && confirmedEmail !== email) {
       for (var k = 0; k < COMMON_EMAIL_DOMAINS.length; k++) {
-        if (editDistance(domain, COMMON_EMAIL_DOMAINS[k]) <= 2) return Promise.resolve('Did you mean ' + email.split('@')[0] + '@' + COMMON_EMAIL_DOMAINS[k] + '?');
+        // short names (me.com, sky.com, aol.com) are too close to real business domains to guess at
+        if (COMMON_EMAIL_DOMAINS[k].length < 9) continue;
+        if (editDistance(domain, COMMON_EMAIL_DOMAINS[k]) <= 2) {
+          confirmedEmail = email;
+          return Promise.resolve('Did you mean ' + email.split('@')[0] + '@' + COMMON_EMAIL_DOMAINS[k] + '? If yours is right, press the button again.');
+        }
       }
     }
     return fetch('https://cloudflare-dns.com/dns-query?type=MX&name=' + encodeURIComponent(domain), { headers: { accept: 'application/dns-json' } })

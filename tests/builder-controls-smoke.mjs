@@ -47,6 +47,7 @@ const baseUrl = `http://127.0.0.1:${address.port}`;
 const browser = await chromium.launch({ headless: true });
 
 async function revealBuilder(page) {
+  await page.addInitScript(() => localStorage.setItem('bs_cookie_notice_seen', '1'));
   await page.route('https://brightsite.app/img/**', async route => {
     const asset = new URL(route.request().url()).pathname;
     await route.fulfill({path:join(root,asset)});

@@ -2,6 +2,7 @@ import { supabaseAdmin } from './_lib/supabase-admin.js';
 import { connectAnyDomain, normaliseDomain, setSiteLive } from './_lib/activate.js';
 import Stripe from 'stripe';
 import { notifyBusiness, notifyAdmins } from './_lib/push.js';
+import { updateAddons } from './_lib/addon-subscriptions.js';
 const ACCOUNTS_SUPABASE_URL = 'https://vlisyfshmxdsjuybirxe.supabase.co';
 const ACCOUNTS_SUPABASE_ANON_KEY = 'sb_publishable_gYdn5HCo63B0qZj3tG-7ow_myAMHeEB';
 
@@ -142,6 +143,7 @@ async function purgeBusiness(supabase, slug, data) {
   if (data.stripeSubscriptionId && process.env.STRIPE_SECRET_KEY) {
     try {
       const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: '2024-06-20' });
+      await updateAddons(stripe, data.stripeSubscriptionId, { now: true });
       await stripe.subscriptions.cancel(data.stripeSubscriptionId);
       done.push('subscription cancelled');
     } catch (err) {
@@ -346,8 +348,8 @@ async function adminAction(request, response, body) {
     const { data: u } = await supabase.auth.admin.getUserById(row.user_id);
     const email = u?.user?.email;
     if (!email) return json(response, 400, { error: 'No email on this login' });
-    const r = await fetch(`${ACCOUNTS_SUPABASE_URL}/auth/v1/recover`, { method: 'POST', headers: { apikey: ACCOUNTS_SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, redirect_to: 'https://brightsite.app/account/reset-password' }) });
+    const r = await fetch(`${ACCOUNTS_SUPABASE_URL}/auth/v1/recover?redirect_to=${encodeURIComponent('https://brightsite.app/account/reset-password')}`, { method: 'POST', headers: { apikey: ACCOUNTS_SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }) });
     return r.ok ? json(response, 200, { ok: true, email }) : json(response, 502, { error: 'Could not send the reset email' });
   }
 
@@ -360,6 +362,7 @@ async function adminAction(request, response, body) {
   if (body.action === 'cancel-plan') {
     if (!stripe || !data.stripeSubscriptionId) return json(response, 400, { error: 'No subscription to cancel' });
     try {
+      await updateAddons(stripe, data.stripeSubscriptionId, body.now ? { now: true } : { cancelAtPeriodEnd: !body.undo });
       if (body.now) await stripe.subscriptions.cancel(data.stripeSubscriptionId);
       else await stripe.subscriptions.update(data.stripeSubscriptionId, { cancel_at_period_end: !body.undo });
     } catch (err) { return json(response, 502, { error: err.message }); }

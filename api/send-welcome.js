@@ -1,4 +1,5 @@
 import { notifyAdmins } from './_lib/push.js';
+import { supabaseAdmin } from './_lib/supabase-admin.js';
 const SUPABASE_URL = 'https://vlisyfshmxdsjuybirxe.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_gYdn5HCo63B0qZj3tG-7ow_myAMHeEB';
 
@@ -58,7 +59,8 @@ export default async function handler(request, response) {
 
   const existingData = rows[0].data || {};
   const firstName = (fullName || existingData.fullName || '').trim().split(' ')[0] || 'there';
-  const isDesigner = buildChoice === 'designer' || existingData.buildChoice === 'designer';
+  // BrightBuilder ('manual') customers send their info for Tom to build from too
+  const isDesigner = ['designer', 'manual'].includes(buildChoice) || existingData.buildChoice === 'designer';
   const welcomeBody = isDesigner
     ? `Hey ${firstName}, welcome to BrightSite! I'm Tom, your designer.\n\n• I'm building your website now\n• You'll get a notification when it's ready to review\n• If I need anything else to build it, I'll message you here\n• Got ideas or requests? Send them here as notes anytime`
     : `Hey ${firstName}, welcome to BrightSite! I'm Tom, your support.\n\n• Your design is saved and ready\n• Hit Make Live whenever you want it online\n• You'll get a notification if I need anything from you\n• Got ideas or requests? Send them here as notes anytime`;
@@ -73,14 +75,11 @@ export default async function handler(request, response) {
     return response.status(200).json({ ok: true, skipped: true });
   }
 
-  // Insert welcome message — RLS allows authenticated users to insert for their own business
-  const insertRes = await fetch(`${SUPABASE_URL}/rest/v1/messages`, {
-    method: 'POST',
-    headers: userHeaders(token, { Prefer: 'return=minimal' }),
-    body: JSON.stringify({ business_id: slug, sender: 'admin', body: welcomeBody }),
-  });
-  if (!insertRes.ok) {
-    console.error('Welcome message insert failed', insertRes.status, await insertRes.text());
+  // Customers may only post as themselves, so the welcome goes in with the server's own access.
+  // Ownership was checked above.
+  const { error: insertError } = await supabaseAdmin().from('messages').insert({ business_id: slug, sender: 'admin', body: welcomeBody });
+  if (insertError) {
+    console.error('Welcome message insert failed', insertError.message);
     return response.status(500).json({ error: 'Insert failed' });
   }
 

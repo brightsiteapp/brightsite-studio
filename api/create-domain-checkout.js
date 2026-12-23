@@ -35,7 +35,9 @@ export default async function handler(req, res) {
   try {
     const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: '2024-06-20' });
 
-    const returnUrl = return_url || `https://brightsite.app/checkout?domain_success=1&domain=${encodeURIComponent(clean)}`;
+    // only ever send people back to our own site
+    const returnUrl = /^https:\/\/((www|uk|us)\.)?brightsite\.app\//.test(String(return_url || '')) ? return_url
+      : `https://brightsite.app/checkout?success=1&domain_only=1&domain=${encodeURIComponent(clean)}&slug=${encodeURIComponent(slug || '')}`;
 
     const hosted = uiMode === 'hosted';
     const session = await stripe.checkout.sessions.create({

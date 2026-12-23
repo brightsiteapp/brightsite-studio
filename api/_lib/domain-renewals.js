@@ -31,13 +31,13 @@ async function disableAutoRenew(domain, path) {
 }
 
 // Cloudflare sells at cost, so a TLD's renewal price is the same for every name; quote it via an unregistered probe name.
-async function renewalPence(domain) {
+async function renewalMinor(domain, currency) {
   const tld = domain.slice(domain.indexOf('.'));
   const quote = await getLiveDomainQuote(`brightsite-renewal-check-${Date.now().toString(36)}${tld}`);
   let amount = Number(quote.renewalCost || quote.amount);
-  if (quote.currency !== 'GBP') {
-    const fx = await (await fetch(`https://api.frankfurter.dev/v1/latest?base=${quote.currency}&symbols=GBP`)).json();
-    amount *= Number(fx?.rates?.GBP);
+  if (quote.currency !== currency) {
+    const fx = await (await fetch(`https://api.frankfurter.dev/v1/latest?base=${quote.currency}&symbols=${currency}`)).json();
+    amount *= Number(fx?.rates?.[currency]);
   }
   const pence = Math.round(amount * 100);
   if (!Number.isFinite(pence) || pence < 1) throw new Error(`No renewal price for ${tld}`);
@@ -45,7 +45,14 @@ async function renewalPence(domain) {
 }
 
 async function findSubscription(stripe, data) {
-  if (data.stripeSubscriptionId) return stripe.subscriptions.retrieve(data.stripeSubscriptionId).catch(() => null);
+  if (data.stripeSubscriptionId) {
+    // Only "it doesn't exist" means no plan. Any other Stripe error is thrown, so a bad night at Stripe
+    // can't switch off auto-renew on a paying customer's domain.
+    return stripe.subscriptions.retrieve(data.stripeSubscriptionId).catch(err => {
+      if (err.code === 'resource_missing') return null;
+      throw err;
+    });
+  }
   const email = data.raw?.email || data.raw?.ownerEmail;
   if (!email) return null;
   const customer = (await stripe.customers.list({ email, limit: 1 })).data[0];
@@ -120,10 +127,12 @@ export async function runDomainRenewals(req, res) {
       if (!(daysLeft <= RENEWAL_WINDOW_DAYS)) { entry.action = `renews in ${Math.round(daysLeft)} days`; continue; }
       if (data.domainRenewalBilledFor === cf.expires_at) { entry.action = 'renewal already billed'; continue; }
 
-      const amount = await renewalPence(domain);
-      entry.action = `bill £${(amount / 100).toFixed(2)} renewal`;
+      // an invoice item has to be in the subscription's own currency
+      const currency = String(sub.currency || 'gbp').toLowerCase();
+      const amount = await renewalMinor(domain, currency.toUpperCase());
+      entry.action = `bill ${currency === 'usd' ? '$' : '£'}${(amount / 100).toFixed(2)} renewal`;
       if (dry) continue;
-      await stripe.invoiceItems.create({ customer: sub.customer, subscription: sub.id, currency: 'gbp', amount, description: `Domain renewal: ${domain} (1 year)` });
+      await stripe.invoiceItems.create({ customer: sub.customer, subscription: sub.id, currency, amount, description: `Domain renewal: ${domain} (1 year)` });
       await supabase.from('businesses').update({ data: { ...data, domainRenewalBilledFor: cf.expires_at } }).eq('id', row.id);
     } catch (err) {
       entry.error = err.message;

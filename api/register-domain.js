@@ -1,8 +1,9 @@
 import Stripe from 'stripe';
 import { supabaseAdmin } from './_lib/supabase-admin.js';
-import { registerWithCloudflare, markBusinessLive, markDomainBought } from './_lib/activate.js';
+import { ensureRegistered, markBusinessLive, markDomainBought } from './_lib/activate.js';
 import { runDomainRenewals } from './_lib/domain-renewals.js';
 import { addonPrice } from './_lib/plans.js';
+import { updateAddons } from './_lib/addon-subscriptions.js';
 import { setSiteLive } from './_lib/activate.js';
 import { notifyBusiness, notifyAdmins } from './_lib/push.js';
 
@@ -32,7 +33,7 @@ export default async function handler(req, res) {
   // Subscription billing: warn on a failed payment, confirm when it recovers, and take the site
   // offline if the subscription ends (Stripe cancels it after its retries run out).
   if (['invoice.payment_failed', 'invoice.paid', 'customer.subscription.deleted'].includes(event.type)) {
-    try { await handleBilling(event); }
+    try { await handleBilling(event, stripe); }
     catch (err) { console.error('Billing event error:', err.message); return res.status(500).json({ error: err.message }); }
     return res.status(200).json({ received: true });
   }
@@ -49,16 +50,29 @@ export default async function handler(req, res) {
   const slug   = session.metadata.slug;
 
   try {
-    if (domain) await registerWithCloudflare(domain);
-
     if (isDomainOnly) {
+      if (domain) await ensureRegistered(domain);
       await markDomainBought(slug, domain);
       await notifyAdmins(`🌐 ${slug} bought a domain`, `${domain} (no plan yet).`, slug);
       await notifyBusiness(slug, { title: 'Domain bought ✓', body: `${domain} is yours. It connects when your website goes live.` });
       return res.status(200).json({ received: true, domain });
     }
 
-    await markBusinessLive(slug, domain || null, session.metadata?.publish_on_payment === 'true');
+    const supabase = supabaseAdmin();
+    const { data: before, error: readError } = await supabase.from('businesses').select('data').eq('id', slug).single();
+    if (readError) throw readError;
+    // Stripe sends this again if a previous attempt failed part-way.
+    const isRetry = before.data?.stripeSubscriptionId === session.subscription;
+
+    // A problem with the domain must not keep a paid website offline: go live without it, then let Stripe retry.
+    let domainError = '';
+    if (domain) {
+      try { await ensureRegistered(domain); }
+      catch (err) { domainError = err.message; console.error(`Registering ${domain} failed:`, domainError); }
+    }
+
+    const publish = session.metadata?.publish_on_payment === 'true' && !(isRetry && before.data?.manuallyOffline);
+    await markBusinessLive(slug, domain && !domainError ? domain : null, publish);
 
     // Annual plans: the £19/mo booking/store add-on is a separate monthly subscription.
     // The idempotency key stops a Stripe webhook retry from starting it twice.
@@ -73,15 +87,19 @@ export default async function handler(req, res) {
     }
     // the nightly domain-renewals job needs to know which subscription (and plan) pays for this domain
     if (session.subscription && slug) {
-      const supabase = supabaseAdmin();
       const { data: row } = await supabase.from('businesses').select('data').eq('id', slug).single();
       if (row) {
         const raw = { ...(row.data?.raw || {}), chosenPlan: session.metadata?.plan === 'pro' ? 'pro' : 'essential', chosenAnnual: session.metadata?.billing === 'annual' };
-        await supabase.from('businesses').update({ data: { ...row.data, raw, stripeSubscriptionId: session.subscription } }).eq('id', slug);
+        const { error } = await supabase.from('businesses').update({ data: { ...row.data, raw, stripeSubscriptionId: session.subscription } }).eq('id', slug);
+        if (error) throw error;
       }
     }
 
-    await notifyAdmins(`💷 ${slug} paid`, `${session.metadata?.plan === 'pro' ? 'Pro' : 'Free'} plan, ${session.metadata?.billing || 'monthly'}${domain ? ' + ' + domain : ''}.`, slug);
+    if (!isRetry) await notifyAdmins(`💷 ${slug} paid`, `${session.metadata?.plan === 'pro' ? 'Pro' : 'Free'} plan, ${session.metadata?.billing || 'monthly'}${domain ? ' + ' + domain : ''}.`, slug);
+    if (domainError) {
+      if (!isRetry) await notifyAdmins(`⚠️ Domain problem: ${slug}`, `They paid for ${domain} but it could not be registered yet. Stripe will retry.`, slug);
+      return res.status(500).json({ error: domainError });
+    }
     console.log(`Checkout complete for slug: ${slug}${domain ? `, domain registered: ${domain}` : ''}`);
     return res.status(200).json({ received: true, domain });
   } catch (err) {
@@ -92,7 +110,7 @@ export default async function handler(req, res) {
   }
 }
 
-async function handleBilling(event) {
+async function handleBilling(event, stripe) {
   const obj = event.data.object;
   const slug = event.type === 'customer.subscription.deleted'
     ? obj.metadata?.slug
@@ -123,6 +141,7 @@ async function handleBilling(event) {
   } else if (event.type === 'customer.subscription.deleted') {
     // An add-on subscription ending isn't the hosting plan; leave the site alone.
     if (obj.metadata?.addon) return;
+    await updateAddons(stripe, obj.id, { now: true }, obj.customer);
     if (data.stripeSubscriptionId && data.stripeSubscriptionId !== obj.id) return;
     await notifyAdmins(`❌ Plan ended: ${slug}`, 'Their subscription ended and the website was taken offline.', slug);
     await setSiteLive(slug, false).catch(err => console.error('Taking site offline failed:', err.message));

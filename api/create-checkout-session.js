@@ -2,6 +2,7 @@ import Stripe from 'stripe';
 import { quoteDomainIn, regionFromRequest } from './_lib/domain-pricing.js';
 import { planPrices, addonPrice } from './_lib/plans.js';
 import { referralIsValid } from './_lib/referrals.js';
+import { supabaseAdmin } from './_lib/supabase-admin.js';
 
 const ALLOWED_ORIGINS = ['https://brightsite.app', 'https://us.brightsite.app', 'https://uk.brightsite.app'];
 
@@ -25,6 +26,12 @@ export default async function handler(req, res) {
   if (!plan || !billing) return res.status(400).json({ error: 'Missing plan or billing' });
   if (publishOnPayment && !process.env.STRIPE_WEBHOOK_DOMAIN_SECRET) {
     return res.status(503).json({ error: 'Automatic publishing is being set up. Please try again shortly.' });
+  }
+
+  // Never start a second subscription for a website that already has one.
+  if (slug) {
+    const { data: row } = await supabaseAdmin().from('businesses').select('data').eq('id', slug).maybeSingle();
+    if (row?.data?.planActive) return res.status(409).json({ error: 'This website already has an active plan, so there is nothing to pay' });
   }
 
   // US visitors (Cloudflare country header) get USD prices; everyone else keeps GBP.

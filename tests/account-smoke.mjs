@@ -1,0 +1,113 @@
+// Dashboard, login and checkout in a real browser with every server faked. Nothing real is contacted.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const jwt = (secs) => 'h.' + Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + secs })).toString('base64') + '.s';
+const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+const browser = await chromium.launch();
+
+async function open(url, { session, api = () => null, country = 'GB', viewport } = {}) {
+  const context = await browser.newContext({ viewport: viewport || { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  const calls = [], errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  if (session) await context.addInitScript(s => { if (!sessionStorage.seeded) { sessionStorage.seeded = 1; localStorage.setItem('bs_session', JSON.stringify(s)); } }, session);
+  await context.route('**/*', async route => {
+    const req = route.request(), u = new URL(req.url());
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    if (u.host === 'brightsite.app') {
+      if (u.pathname === '/cdn-cgi/trace') return route.fulfill({ body: `loc=${country}\n` });
+      let f = path.join(root, u.pathname); if (!path.extname(f)) f += '.html';
+      return fs.existsSync(f) ? route.fulfill({ body: fs.readFileSync(f), contentType: types[path.extname(f)] || 'application/octet-stream' }) : route.fulfill({ status: 404 });
+    }
+    const call = { method: req.method(), url: req.url(), body: req.postData() || '', auth: req.headers().authorization || '' };
+    calls.push(call);
+    const r = api(call) || { json: [] };
+    if (r.abort) return route.abort();
+    return route.fulfill({ status: r.status || 200, headers: cors, contentType: 'application/json', body: JSON.stringify(r.json ?? []) });
+  });
+  await page.goto('https://brightsite.app' + url);
+  return { page, calls, errors, context };
+}
+const user = { access_token: jwt(3600), refresh_token: 'r', user_id: 'u1', email: 'a@shop.com' };
+const row = (data = {}) => ({ id: 'shop', name: 'Shop', user_id: 'u1', data: { demoUrl: 'https://demo.test', raw: { name: 'Shop', sentToDesigner: true, draft: false }, ...data } });
+const isLoad = c => c.method === 'GET' && c.url.includes('/rest/v1/businesses');
+
+const tests = {
+  async 'normal dashboard loads without errors, desktop and phone'() {
+    for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+      const t = await open('/account/dashboard', { session: user, viewport, api: c => isLoad(c) ? { json: [row()] } : null });
+      await t.page.waitForFunction(() => document.getElementById('loadingScreen').hidden);
+      assert.deepEqual(t.errors, []);
+      assert.equal(await t.page.locator('#paymentNotice').count(), 0);
+      assert.match(await t.page.locator('#msgsWelcomeBubble').textContent(), /website is ready to look at/);
+      assert.ok(await t.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no sideways scroll');
+      await t.context.close();
+    }
+  },
+  async 'back from paying: waits, then confirms, and cannot pay twice'() {
+    let paid = false;
+    const t = await open('/account/dashboard?slug=shop&payment=success', { session: user, api: c => isLoad(c) ? { json: [row(paid ? { planActive: true, published: true, liveUrl: 'https://demo.test' } : {})] } : c.url.includes('/status/') ? { json: { live: paid, hasSite: true, url: 'https://demo.test' } } : null });
+    await t.page.getByText('Payment received. Setting things up').waitFor();
+    assert.ok(await t.page.locator('#deskMakeLive').isDisabled(), 'Make Live is off while waiting');
+    assert.ok(!t.page.url().includes('payment='));
+    if (process.env.SHOT) await t.page.screenshot({ path: process.env.SHOT + '/paying.png' });
+    paid = true;
+    await t.page.getByText('Your website is live!').waitFor({ timeout: 8000 });
+    assert.equal(await t.page.locator('#deskMakeLive').textContent(), 'Take Offline');
+    assert.deepEqual(t.errors, []);
+  },
+  async 'a failed load never creates a second website'() {
+    const t = await open('/account/dashboard', { session: user, api: c => isLoad(c) ? { status: 503, json: { message: 'down' } } : null });
+    await t.page.getByRole('button', { name: 'Try again' }).waitFor();
+    assert.ok(!t.calls.some(c => c.url.includes('upsert_business')));
+    if (process.env.SHOT) await t.page.screenshot({ path: process.env.SHOT + '/loaderror.png' });
+  },
+  async 'an expired login goes to the login page'() {
+    const t = await open('/account/dashboard', { session: { ...user, access_token: jwt(-60) }, api: c => c.url.includes('grant_type=refresh_token') ? { status: 400, json: { error: 'invalid' } } : isLoad(c) ? { status: 401, json: {} } : null });
+    await t.page.waitForURL(/login/);
+    assert.ok(!t.calls.some(c => c.url.includes('upsert_business')));
+  },
+  async 'messages still send after the login token has run out'() {
+    const fresh = jwt(3600), old = jwt(-60);
+    const t = await open('/account/dashboard', { session: { ...user, access_token: old }, api: c => {
+      if (c.url.includes('grant_type=refresh_token')) return { json: { access_token: fresh, refresh_token: 'r2', user: { id: 'u1', email: user.email } } };
+      if (c.auth !== 'Bearer ' + fresh && c.url.includes('/rest/v1/')) return { status: 401, json: {} };
+      return isLoad(c) ? { json: [row()] } : null;
+    } });
+    await t.page.locator('#msgsInput').fill('Hello Tom');
+    await t.page.locator('#msgsSend').click();
+    await t.page.waitForFunction(() => document.getElementById('msgsInput').value === '');
+    assert.ok(t.calls.some(c => c.method === 'POST' && c.url.includes('/messages') && c.auth === 'Bearer ' + fresh && c.body.includes('Hello Tom')));
+  },
+  async 'sign-up accepts real addresses and still catches typos'() {
+    const t = await open('/account/login?signup=1', { api: c => c.url.includes('dns-query') ? { json: { Status: 0, Answer: [{ type: 15 }] } } : c.url.includes('/signup') ? { status: 400, json: { msg: 'reached signup' } } : null });
+    const attempt = async email => {
+      await t.page.locator('input[type=email]:visible').first().fill(email);
+      await t.page.locator('input[type=password]:visible, input[type=text][autocomplete*=password]:visible').first().fill('password123');
+      await t.page.locator('button[type=submit]:visible').first().click();
+      await t.page.waitForTimeout(250);
+      return t.page.locator('body').innerText();
+    };
+    for (const ok of ['a@msn.com', 'a@mail.com', 'a@abc.com', 'a@mac.com']) assert.match(await attempt(ok), /reached signup/, ok);
+    assert.match(await attempt('a@gmial.com'), /Did you mean a@gmail\.com/);
+    assert.match(await attempt('a@gmial.com'), /reached signup/, 'second press goes through');
+  },
+  async 'US checkout shows dollars'() {
+    const t = await open('/checkout?plan=pro&slug=shop&billing=monthly&addon_booking=1', { country: 'US' });
+    await t.page.waitForFunction(() => document.getElementById('annual-save').textContent.includes('$36'));
+    const text = await t.page.locator('.side').innerText();
+    assert.ok(!text.includes('£'), text); assert.ok(text.includes('$25'));
+  },
+};
+let failed = 0;
+await Promise.all(Object.entries(tests).map(async ([name, run]) => {
+  try { await run(); console.log('ok   ' + name); } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + String(e.message).slice(0, 600)); }
+}));
+await browser.close();
+process.exit(failed ? 1 : 0);

@@ -1162,7 +1162,6 @@
 
 <script>
 (function(){
-  console.log('[dashboard] IIFE starting');
   var SUPABASE_URL = 'https://vlisyfshmxdsjuybirxe.supabase.co';
   var SUPABASE_ANON_KEY = 'sb_publishable_gYdn5HCo63B0qZj3tG-7ow_myAMHeEB';
   var UPLOAD_WORKER = 'https://brightsite-upload.notify-lead-worker.workers.dev';
@@ -1219,16 +1218,41 @@
       Authorization: 'Bearer ' + session.access_token
     }, extra || {});
   }
+  function goToLogin() {
+    try { localStorage.removeItem('bs_session'); } catch (e) {}
+    location.replace('login.html' + location.search);
+  }
+  function tokenExpiresSoon() {
+    try {
+      var part = session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      return JSON.parse(atob(part)).exp * 1000 - Date.now() < 5 * 60 * 1000;
+    } catch (e) { return false; }
+  }
+  // Logins last an hour. Renew before that runs out, so a dashboard left open keeps sending
+  // messages, uploading photos and publishing instead of failing.
+  function keepSessionFresh() {
+    if (isAdminView || !tokenExpiresSoon()) return Promise.resolve();
+    // another tab may have renewed it already
+    try {
+      var saved = JSON.parse(localStorage.getItem('bs_session') || 'null');
+      if (saved && saved.access_token && saved.user_id === session.user_id) session = saved;
+    } catch (e) {}
+    return tokenExpiresSoon() ? refreshSession() : Promise.resolve();
+  }
+  setInterval(function () { keepSessionFresh().catch(function () {}); }, 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) keepSessionFresh().catch(function () {}); });
   var sessionRefreshPromise = null;
+  function expiredError() { var e = new Error('Your session has expired. Please log in again.'); e.expired = true; return e; }
   function refreshSession() {
     if (sessionRefreshPromise) return sessionRefreshPromise;
-    if (!session.refresh_token) return Promise.reject(new Error('Your session has expired. Please log in again.'));
+    if (!session.refresh_token) return Promise.reject(expiredError());
     sessionRefreshPromise = fetch(SUPABASE_URL + '/auth/v1/token?grant_type=refresh_token', {
       method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({ refresh_token: session.refresh_token })
     }).then(function (res) {
       return res.json().then(function (data) {
-        if (!res.ok || !data.access_token) throw new Error('Your session has expired. Please log in again.');
+        if (res.status >= 500 || res.status === 429) throw new Error('Couldn\u2019t reach BrightSite. Please try again.');
+        if (!res.ok || !data.access_token) throw expiredError();
         session.access_token = data.access_token;
         session.refresh_token = data.refresh_token || session.refresh_token;
         session.user_id = (data.user && data.user.id) || session.user_id;
@@ -1481,6 +1505,14 @@
       if (!btn) return;
       btn.disabled = false;
       btn.title = '';
+      if (awaitingPayment) {
+        btn.hidden = false;
+        btn.textContent = 'Setting up\u2026';
+        btn.className = 'wah-make-live pending';
+        btn.disabled = true;
+        btn.onclick = null;
+        return;
+      }
       if (!getPreviewUrl()) {
         btn.hidden = false;
         if (!needsSending()) {
@@ -1902,7 +1934,6 @@
   function renderDashboard() {
     if (isAdminEdit) setTimeout(function() { try { showWebsiteTab(); } catch (e) {} document.getElementById('websitePanel').classList.add('editing'); }, 0);
     else msgsStartUnreadCheck();
-    console.log('[renderDashboard] called, business:', business);
     document.getElementById('mobileViewTabs').hidden = false;
     appBody().hidden = false;
 
@@ -1960,6 +1991,7 @@
     labelPassword();
     greetBusiness();
     showPathChoice();
+    handlePaymentReturn();
   }
 
   // ---------------- Automatic/Manual choice for new web signups ----------------
@@ -2135,7 +2167,6 @@
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token },
         body: JSON.stringify({ slug: slug, fullName: raw.fullName || '', buildChoice: raw.buildChoice })
       }).catch(function() {});
-      sendAllDetailsReceivedMessage();
       // Reset section ticks — design is now in progress
       sectionDoneClicked = {};
       updateSectionChecks();
@@ -2144,6 +2175,7 @@
         document.getElementById('websitePanel').classList.remove('editing');
         updatePreviewCard();
         updateWebsiteAppHeader();
+        renderWelcomeMessage();
         showMessagesTab();
         askForPassword();
       } catch (uiErr) { console.error('[sendToDesigner] UI error', uiErr); }
@@ -2160,7 +2192,11 @@
   function renderWelcomeMessage() {
     var raw = (business && business.data && business.data.raw) || {};
     var firstName = (raw.fullName || '').trim().split(' ')[0] || (raw.name || '').trim() || 'there';
-    var body = 'Hey ' + firstName + ', welcome to BrightSite! I\'m Tom, your designer.\n\n• Head to the Website tab and fill in each info card with as much as you can\n• The more you add, the better your website will be\n• Got ideas or requests? Send them here as notes anytime';
+    // match where they've got to, rather than asking for info they've already sent
+    var steps = getPreviewUrl() ? '• Your website is ready to look at in the Website tab\n• Want anything changed? Tell me here'
+      : !needsSending() ? '• I\'m building your website now\n• You\'ll get a notification when it\'s ready to review\n• If I need anything else, I\'ll message you here'
+      : '• Head to the Website tab and fill in each info card with as much as you can\n• The more you add, the better your website will be';
+    var body = 'Hey ' + firstName + ', welcome to BrightSite! I\'m Tom, your designer.\n\n' + steps + '\n• Got ideas or requests? Send them here as notes anytime';
     var wrap = document.getElementById('msgsWelcome');
     var bubble = document.getElementById('msgsWelcomeBubble');
     if (wrap && bubble) { bubble.textContent = body; wrap.hidden = false; }
@@ -2372,7 +2408,7 @@
   var msgsUnreadTimer = null;
   function msgsCheckUnread() {
     if (!business || !slug || msgsLoaded) return;
-    fetch(SUPABASE_URL + '/rest/v1/messages?select=sender,created_at&business_id=eq.' + encodeURIComponent(slug) + '&order=created_at.desc&limit=20', { headers: authHeaders() })
+    authenticatedFetch(SUPABASE_URL + '/rest/v1/messages?select=sender,created_at&business_id=eq.' + encodeURIComponent(slug) + '&order=created_at.desc&limit=20', { headers: authHeaders() })
       .then(function(r) { return r.ok ? r.json() : []; })
       .then(function(rows) { if (Array.isArray(rows)) msgsUpdateNotification(rows); })
       .catch(function() {});
@@ -2410,7 +2446,7 @@
     if (!initial && msgsLastTs) {
       url += '&created_at=gt.' + encodeURIComponent(msgsLastTs);
     }
-    fetch(url, { headers: authHeaders() })
+    authenticatedFetch(url, { headers: authHeaders() })
       .then(function(r){
         if (!r.ok) return r.json().then(function(e){ throw new Error((e && e.message) || ('HTTP ' + r.status)); });
         return r.json();
@@ -2525,7 +2561,7 @@
         console.warn('[msgs] load error', e);
         if (!initial) return;
         var errEl = document.getElementById('msgsError');
-        if (errEl) { errEl.textContent = 'Could not load messages: ' + e.message; errEl.hidden = false; }
+        if (errEl) { errEl.textContent = e.expired ? e.message : 'Couldn\u2019t load your messages. Refresh to try again.'; errEl.hidden = false; }
       });
   }
 
@@ -2534,7 +2570,7 @@
     msgsSending = true;
     var sendBtn = document.getElementById('msgsSend');
     if (sendBtn) sendBtn.disabled = true;
-    return fetch(SUPABASE_URL + '/rest/v1/messages', {
+    return authenticatedFetch(SUPABASE_URL + '/rest/v1/messages', {
       method: 'POST',
       headers: authHeaders({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
       body: JSON.stringify({ business_id: slug, sender: sender || 'customer', body: body })
@@ -2549,46 +2585,9 @@
       msgsSending = false;
       if (sendBtn) sendBtn.disabled = false;
       var errEl = document.getElementById('msgsError');
-      if (errEl) { errEl.textContent = 'Message not sent: ' + e.message; errEl.hidden = false; setTimeout(function(){ errEl.hidden = true; }, 5000); }
+      if (errEl) { errEl.textContent = e.expired ? e.message : 'Message not sent. Check your connection and try again.'; errEl.hidden = false; setTimeout(function(){ errEl.hidden = true; }, 5000); }
       return false;
     });
-  }
-
-  var systemMessageQueue = Promise.resolve();
-
-  function businessFirstName() {
-    var raw = business && business.data && business.data.raw;
-    return (raw && (raw.name || raw.fullName)) || (business && business.name) || 'there';
-  }
-
-  function sendSystemMessageOnce(flag, body) {
-    var raw = business && business.data && business.data.raw;
-    if (!raw || raw[flag]) return Promise.resolve(false);
-    systemMessageQueue = systemMessageQueue.then(function() {
-      if (raw[flag]) return false;
-      return msgsPost(body, 'admin').then(function(sent) {
-        if (!sent) return false;
-        raw[flag] = true;
-        return saveBusiness().catch(function() { return true; });
-      });
-    });
-    return systemMessageQueue;
-  }
-
-  function sendAllDetailsReceivedMessage() {
-    var name = businessFirstName();
-    return sendSystemMessageOnce(
-      'allDetailsMessageSent',
-      'Thanks, ' + name + ' — I\'ve got everything I need now. I\'m getting started on your first preview and should have it ready in the next day or two. I\'ll message you here as soon as it\'s ready.'
-    );
-  }
-
-  function sendManualStartMessage() {
-    var name = businessFirstName();
-    return sendSystemMessageOnce(
-      'manualStartMessageSent',
-      'Thanks, ' + name + '! Fill in each info card in the Website tab with as much as you can. The more you add, the better your website will be. When you\'re done, press Send to designer.'
-    );
   }
 
   function msgsSend() {
@@ -2605,7 +2604,7 @@
 
   function msgsDelete(id, rowEl) {
     if (!id) return;
-    fetch(SUPABASE_URL + '/rest/v1/messages?id=eq.' + encodeURIComponent(id), {
+    authenticatedFetch(SUPABASE_URL + '/rest/v1/messages?id=eq.' + encodeURIComponent(id), {
       method: 'DELETE',
       headers: authHeaders()
     }).then(function(res){
@@ -2629,7 +2628,7 @@
     var inp = document.getElementById('msgsEditInput');
     var newBody = inp.value.trim();
     if (!newBody || !msgsEditingId) { msgsCancelEdit(); return; }
-    fetch(SUPABASE_URL + '/rest/v1/messages?id=eq.' + encodeURIComponent(msgsEditingId), {
+    authenticatedFetch(SUPABASE_URL + '/rest/v1/messages?id=eq.' + encodeURIComponent(msgsEditingId), {
       method: 'PATCH',
       headers: authHeaders({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
       body: JSON.stringify({ body: newBody })
@@ -2972,6 +2971,7 @@
           if (r.ok && r.json.available && quote) {
             available = true; pendingDomain = q + tld; pendingDomainPrice = quote.label; pendingDomainPence = quote.pence;
             showAvailable();
+          } else if (!r.ok) { throw new Error('check failed');
           } else { reset(); msg.className = 'bs-domain-msg err'; msg.textContent = 'That domain is taken. Try another name or ending.'; }
         })
         .catch(function() { reset(); msg.className = 'bs-domain-msg err'; msg.textContent = 'Couldn\'t check that domain right now.'; })
@@ -3493,7 +3493,6 @@
 
   // ---------------- business loading ----------------
   function loadBusiness() {
-    console.log('[loadBusiness] session.user_id:', session.user_id);
     if (isAdminView) {
       var adminSlug = params.get('bs_admin_slug');
       return fetch(SUPABASE_URL + '/rest/v1/businesses?select=*&id=eq.' + encodeURIComponent(adminSlug), { headers: authHeaders() })
@@ -3505,7 +3504,7 @@
     }
     var url = SUPABASE_URL + '/rest/v1/businesses?select=*&user_id=eq.' + encodeURIComponent(session.user_id);
     return authenticatedFetch(url, { headers: authHeaders() })
-      .then(function(res) { return res.json(); })
+      .then(function(res) { if (!res.ok) throw new Error('Load failed (' + res.status + ')'); return res.json(); })
       .then(function(rows) {
         var realRow = rows && Array.isArray(rows) && (rows.find(function(r) { return !(r.data && r.data.stub); }) || (localStorage.getItem('bs_pending_business_name') ? null : rows[0]));
         if (realRow) {
@@ -3516,14 +3515,90 @@
           var pendingSlug = localStorage.getItem('bs_pending_slug') || params.get('slug');
           if (!pendingSlug) { showSetup(); return; }
           return authenticatedFetch(SUPABASE_URL + '/rest/v1/businesses?select=*&id=eq.' + encodeURIComponent(pendingSlug), { headers: authHeaders() })
-            .then(function(r) { return r.json(); })
+            .then(function(r) { if (!r.ok) throw new Error('Load failed (' + r.status + ')'); return r.json(); })
             .then(function(r2) {
               if (r2 && r2.length && (!r2[0].user_id || r2[0].user_id === session.user_id)) { business = r2[0]; slug = business.id; renderDashboard(); }
               else { showSetup(); }
             });
         }
       })
-      .catch(function(err) { console.error('[loadBusiness] error:', err); showSetup(); });
+      .catch(function(err) {
+        // Never fall through to setup here: that would start a second, empty website for an existing customer.
+        console.error('[loadBusiness] error:', err);
+        if (err.expired) { goToLogin(); return; }
+        showLoadError();
+      });
+  }
+
+  function showLoadError() {
+    document.getElementById('loadingScreen').hidden = true;
+    document.documentElement.classList.add('bs-ready');
+    if (document.getElementById('loadError')) return;
+    var box = document.createElement('div');
+    box.id = 'loadError';
+    box.setAttribute('role', 'alert');
+    box.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;font-weight:600';
+    var text = document.createElement('p');
+    text.style.margin = '0';
+    text.textContent = 'We couldn\u2019t load your account. Check your connection and try again.';
+    var retry = document.createElement('button');
+    retry.type = 'button';
+    retry.textContent = 'Try again';
+    retry.style.cssText = 'border:0;border-radius:12px;background:#3B82F6;color:#fff;font:inherit;padding:12px 22px;cursor:pointer';
+    retry.addEventListener('click', function() { location.reload(); });
+    box.appendChild(text); box.appendChild(retry);
+    document.body.appendChild(box);
+  }
+
+  // ---------------- back from Stripe ----------------
+  // Stripe tells our server about the payment separately, usually a few seconds after the customer lands here.
+  // Say so, and keep Make Live out of the way until the plan shows, so nobody pays twice.
+  var awaitingPayment = false;
+  function paymentNotice(text, done) {
+    var box = document.getElementById('paymentNotice');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'paymentNotice';
+      box.setAttribute('role', 'status');
+      document.body.appendChild(box);
+    }
+    box.style.cssText = 'position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:9998;width:max-content;max-width:90vw;color:#fff;font-weight:600;font-size:14px;line-height:1.4;padding:12px 18px;border-radius:12px;text-align:center;background:' + (done ? '#1F8A54' : '#2563EB');
+    box.textContent = text;
+    if (done) setTimeout(function() { box.remove(); }, 8000);
+  }
+  function handlePaymentReturn() {
+    var plan = params.get('payment') === 'success';
+    var domain = params.get('domain') === 'bought';
+    if (isAdminView || (!plan && !domain)) return;
+    params.delete('payment'); params.delete('domain');
+    history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params : '') + location.hash);
+    function arrived() { return plan ? !!business.data.planActive : !!business.data.domainRegistered; }
+    function finish() {
+      awaitingPayment = false;
+      isPaying = !!business.data.planActive;
+      isLive = !!business.data.published;
+      renderAccountCards();
+      updateWebsiteAppHeader();
+      paymentNotice(!plan ? 'Payment received. Your domain is yours.' : isLive ? 'Payment received. Your website is live!' : 'Payment received. Your plan is active.', true);
+    }
+    if (arrived()) { finish(); return; }
+    awaitingPayment = true;
+    updateWebsiteAppHeader();
+    paymentNotice('Payment received. Setting things up\u2026');
+    var tries = 0;
+    (function poll() {
+      setTimeout(function() {
+        authenticatedFetch(SUPABASE_URL + '/rest/v1/businesses?select=*&id=eq.' + encodeURIComponent(slug), { headers: authHeaders() })
+          .then(function(r) { return r.ok ? r.json() : []; })
+          .then(function(rows) { if (rows[0] && rows[0].data) business.data = Object.assign({}, rows[0].data, { raw: Object.assign({}, rows[0].data.raw, business.data.raw) }); })
+          .catch(function() {})
+          .then(function() {
+            if (arrived()) finish();
+            else if (++tries < 30) poll();
+            else paymentNotice('Payment received. It\u2019s taking longer than usual to show here. There\u2019s no need to pay again; message Tom if it hasn\u2019t updated in an hour.');
+          });
+      }, 3000);
+    })();
   }
 
   function needsPassword() {
