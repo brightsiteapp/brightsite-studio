@@ -50,6 +50,8 @@ function json(data, status, origin) {
 // Verify the Supabase JWT belongs to the right user for this slug.
 // Returns the user object on success, throws on failure.
 async function verifyAuth(request, slug) {
+  // these folders hold everyone's live status, domains and stats, so no business may own them
+  if (['live', 'domains', 'stats'].includes(slug)) throw new Error('Forbidden');
   const auth = request.headers.get('Authorization') || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
   if (!token) throw new Error('Missing token');
@@ -285,16 +287,17 @@ async function serveSite(env, slug, path, basePath, ctx, request) {
 // owners may only go live while their plan is paid.
 async function authorisePublish(request, env, slug, live) {
   const auth = request.headers.get('Authorization') || '';
-  if (env.PUBLISH_KEY && auth === `Bearer ${env.PUBLISH_KEY}`) return;
-  try { await verifyAdminAuth(request); return; } catch {}
+  if (env.PUBLISH_KEY && auth === `Bearer ${env.PUBLISH_KEY}`) return 'server';
+  try { await verifyAdminAuth(request); return 'admin'; } catch {}
   await verifyAuth(request, slug);
-  if (!live) return;
+  if (!live) return 'owner';
   const token = auth.slice(7);
   const res = await fetch(`${SUPABASE_URL}/rest/v1/businesses?select=data&id=eq.${encodeURIComponent(slug)}&limit=1`, {
     headers: { apikey: SUPABASE_ANON, Authorization: `Bearer ${token}` }
   });
   const rows = res.ok ? await res.json() : [];
   if (!rows[0]?.data?.planActive) throw new Error('Forbidden');
+  return 'owner';
 }
 
 export default {
@@ -346,8 +349,13 @@ export default {
       if (request.method === 'POST' && path === '/publish') {
         const { slug, live, domain } = await request.json();
         if (!/^[a-z0-9-]+$/.test(slug || '')) return json({ error: 'Bad slug' }, 400, origin);
-        await authorisePublish(request, env, slug, !!live);
+        const who = await authorisePublish(request, env, slug, !!live);
         const host = cleanHost(domain);
+        // an owner can't point another customer's domain at their own site
+        if (live && host && who === 'owner') {
+          const mapped = await env.MEDIA.get(`domains/${host}`);
+          if (mapped && (await mapped.text()).trim() !== slug) return json({ error: 'That domain belongs to another website' }, 403, origin);
+        }
         if (live) {
           if (!(await siteIndexExists(env, slug))) return json({ error: 'No website uploaded yet' }, 409, origin);
           const previous = await env.MEDIA.get(`live/${slug}`);
