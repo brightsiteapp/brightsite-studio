@@ -644,6 +644,39 @@
   .preview-placeholder[data-state="todo"]::before{opacity:0 !important}
   .preview-placeholder[data-state="all-done"]::before{filter:drop-shadow(0 0 7px #7FB2FF) drop-shadow(0 0 22px #3B82F6) !important}
   #builderList .sec-btn.is-active{box-shadow:0 0 0 2px #3B82F6 !important}
+  /* ---- progress tracker ---- */
+  .bs-progress{flex:none;display:flex;margin:0;padding:14px 12px 12px;list-style:none}
+  .bs-progress[hidden]{display:none}
+  .bs-progress li{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;gap:7px;font-size:11.5px;font-weight:600;color:#757b80;text-align:center}
+  .bs-progress li+li::before{content:'';position:absolute;top:9px;right:calc(50% + 14px);left:calc(-50% + 14px);height:3px;border-radius:3px;background:rgba(28,40,50,.12)}
+  .bs-progress i{width:20px;height:20px;border-radius:50%;background:rgba(28,40,50,.12);display:grid;place-items:center}
+  .bs-progress .done i,.bs-progress .done+li::before{background:#249B58!important}
+  .bs-progress .done i::after{content:'';width:9px;height:5px;border:solid #fff;border-width:0 0 2.2px 2.2px;transform:translateY(-1px) rotate(-45deg)}
+  .bs-progress .now{color:#1C2832;font-weight:800}
+  .bs-progress .now i{background:var(--accent)}
+  .bs-progress .now i::after{content:'';width:8px;height:8px;border-radius:50%;background:#fff}
+  /* ---- calmer cards: colour, not outlines ---- */
+  #builderList:not(.preview-sent) .sec-btn,#builderList:not(.preview-sent) .sec-btn:hover{border-color:transparent !important;background:#fdeeea !important;box-shadow:none !important}
+  #builderList:not(.preview-sent) .sec-btn:hover{background:#fbe5df !important}
+  #builderList:not(.preview-sent) .sec-btn.is-complete{border-color:transparent !important;background:#e4f5ea !important;box-shadow:none !important}
+  #builderList:not(.preview-sent) .sec-btn.is-complete:hover{background:#d8efe1 !important}
+  #builderList.preview-sent .sec-btn{border-color:transparent !important;box-shadow:0 2px 8px rgba(28,40,50,.05) !important}
+  #builderList:not(.preview-sent) .sec-btn.is-complete .chev{width:12px;height:6px;border:solid #249B58;border-width:0 0 2.4px 2.4px;transform:translateY(-2px) rotate(-45deg)}
+  #builderList .sec-btn.is-active,#builderList:not(.preview-sent) .sec-btn.is-active{background:#fff !important;box-shadow:0 6px 18px rgba(28,40,50,.13) !important}
+  #builderList .sec-btn.is-active .sec-title{color:#2563EB}
+  .msgs-bubble.them{border:0}
+  .media-gallery-card{border:0;background:#F7F3EE;border-radius:16px;padding:16px}
+  .gallery-item{border:0}
+  .media-upload-rect-inner,.gallery-add-tile{border-color:transparent}
+  .media-upload-rect-inner{background:#eef4ff}
+  .gallery-add-tile{background:#e6eefc}
+  .gallery-add-tile svg{color:var(--accent)}
+  .acct-logout{border:0 !important}
+  .fake-browser{border:0}
+  .fake-browser-url{background:rgba(255,255,255,.1)}
+  .preview-placeholder{background:radial-gradient(120% 90% at 50% 30%,#22365c 0%,#141A1E 70%) !important}
+  .preview-placeholder[data-state="todo"]::before{height:0;margin:0}
+  #pathPickScreen .bs-welcome{text-align:center}
   .guided-host{height:100%;width:min(520px,100%);margin:0 auto;overflow:auto;box-sizing:border-box;padding:24px;background:#fff;border-radius:12px}
   .guided-host .builder-section[data-section-panel="reviews"]:not([hidden]){display:flex;flex-direction:column;min-height:100%}
   .guided-send{margin-top:auto;margin-bottom:6vh;flex:none}
@@ -769,6 +802,9 @@
     <button type="button" id="mobileAccountTab" aria-selected="false">Account</button>
   </div>
 </nav>
+<ol class="bs-progress" id="bsProgress" aria-label="Your website’s progress" hidden>
+  <li><i></i><span>Info sent</span></li><li><i></i><span>Building</span></li><li><i></i><span>Preview</span></li><li><i></i><span>Live</span></li>
+</ol>
 
 <main id="appBody" hidden>
 
@@ -1790,7 +1826,24 @@
     return liveUrl || toSiteUrl(data.demoUrl) || toSiteUrl(data.previewUrl) || toSiteUrl(data.liveUrl);
   }
 
+  // Info sent → Building → Preview → Live. Goes away once they're live.
+  function renderProgress() {
+    var bar = document.getElementById('bsProgress');
+    if (!business) { bar.hidden = true; return; }
+    var veil = document.getElementById('pathChoiceVeil');
+    var hasPreview = !!getPreviewUrl();
+    bar.hidden = isLive || isAdminView || !!activeSection || (veil && !veil.hidden) || !!(business.data && business.data.published);
+    var step = hasPreview ? 2 : needsSending() ? 0 : 1; // the step they're on now
+    Array.prototype.forEach.call(bar.children, function(li, i) {
+      li.className = i < step ? 'done' : i === step ? 'now' : '';
+      if (i === step) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
+    });
+    var labels = [step === 0 ? 'Send info' : 'Info sent', step > 1 ? 'Built' : 'Building', step === 2 ? 'Preview ready' : 'Preview', 'Live'];
+    bar.querySelectorAll('span').forEach(function(s, i) { s.textContent = labels[i]; });
+  }
+
   function renderWebsiteStatus() {
+    renderProgress();
     var data = (business && business.data) || {};
     var raw = data.raw || {};
     var status = document.getElementById('websiteStatus');
@@ -2006,6 +2059,7 @@
     document.getElementById('pathPickScreen').hidden = !!raw.autoStarted;
     document.getElementById('pathAutoScreen').hidden = !raw.autoStarted;
     document.getElementById('pathChoiceVeil').hidden = false;
+    renderProgress();
     // Pre-fill full name if we have it
     var nameEl = document.getElementById('pathFullName');
     if (nameEl && !nameEl.value) nameEl.value = raw.fullName || '';
@@ -2096,6 +2150,7 @@
           fetch('https://brightsite-notify-lead.notify-lead-worker.workers.dev/', { method: 'POST', body: notify }).catch(function() {});
           fetch('https://api.brightsite.app/api/send-welcome', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ slug: slug, fullName: raw.fullName, buildChoice: 'designer' }) }).catch(function() {});
           veil.hidden = true;
+          renderProgress();
           sectionDoneClicked = {};
           updateSectionChecks();
           renderDraftBanner();
@@ -2764,6 +2819,7 @@
       }
       gb.style.display = guidedFlow && GUIDED_STEPS.indexOf(el.dataset.sectionPanel) > -1 ? 'flex' : 'none';
     });
+    if (business) renderProgress();
     var dm = document.getElementById('deskMakeLive');
     if (dm && guidedFlow) dm.hidden = true;
     else if (typeof updateWebsiteAppHeader === 'function') updateWebsiteAppHeader();
@@ -2876,7 +2932,7 @@
         var allDone = todo && allSectionsDone();
         el.dataset.state = allDone ? 'all-done' : todo ? 'todo' : 'building';
         if (title) title.textContent = allDone ? 'Looking great!' : todo ? 'Let\'s build your website' : 'Building your preview';
-        if (sub) sub.textContent = allDone ? 'When you\'re ready, submit to your designer.' : todo ? 'Fill in your info cards. The more you add, the better your site.' : 'We\'ll send you a notification as soon as it\'s ready to review.';
+        if (sub) sub.textContent = allDone ? 'When you\'re ready, submit to your designer.' : todo ? 'Fill in your info cards. The more you add, the better your site.' : 'We\'ll email you as soon as it\'s ready to review.';
       }
     });
   }

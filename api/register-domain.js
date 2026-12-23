@@ -3,6 +3,7 @@ import { supabaseAdmin } from './_lib/supabase-admin.js';
 import { ensureRegistered, markBusinessLive, markDomainBought } from './_lib/activate.js';
 import { runDomainRenewals } from './_lib/domain-renewals.js';
 import { addonPrice } from './_lib/plans.js';
+import { alertAdmin } from './_lib/email.js';
 import { updateAddons } from './_lib/addon-subscriptions.js';
 import { setSiteLive } from './_lib/activate.js';
 import { notifyBusiness, notifyAdmins } from './_lib/push.js';
@@ -27,6 +28,8 @@ export default async function handler(req, res) {
     event = stripe.webhooks.constructEvent(rawBody, sig, secret);
   } catch (err) {
     console.error('Webhook signature verification failed:', err.message);
+    // only when it claims to be from Stripe: means our webhook secret may be wrong
+    if (sig) await alertAdmin('signature', 'A Stripe message was rejected', [err.message, 'If this keeps happening, the webhook secret on Vercel may not match Stripe.']);
     return res.status(400).json({ error: err.message });
   }
 
@@ -34,7 +37,7 @@ export default async function handler(req, res) {
   // offline if the subscription ends (Stripe cancels it after its retries run out).
   if (['invoice.payment_failed', 'invoice.paid', 'customer.subscription.deleted'].includes(event.type)) {
     try { await handleBilling(event, stripe); }
-    catch (err) { console.error('Billing event error:', err.message); return res.status(500).json({ error: err.message }); }
+    catch (err) { console.error('Billing event error:', err.message); await alertAdmin(event.id, 'A billing update failed', [`Stripe event ${event.type} (${event.id}) failed: ${err.message}`, 'Stripe will try again automatically.']); return res.status(500).json({ error: err.message }); }
     return res.status(200).json({ received: true });
   }
 
@@ -98,12 +101,14 @@ export default async function handler(req, res) {
     if (!isRetry) await notifyAdmins(`💷 ${slug} paid`, `${session.metadata?.plan === 'pro' ? 'Pro' : 'Free'} plan, ${session.metadata?.billing || 'monthly'}${domain ? ' + ' + domain : ''}.`, slug);
     if (domainError) {
       if (!isRetry) await notifyAdmins(`⚠️ Domain problem: ${slug}`, `They paid for ${domain} but it could not be registered yet. Stripe will retry.`, slug);
+      await alertAdmin(`domain-${slug}`, `Domain problem: ${slug}`, [`They paid for ${domain}, but it couldn’t be registered: ${domainError}`, 'Their website isn’t affected. Stripe will try again automatically.']);
       return res.status(500).json({ error: domainError });
     }
     console.log(`Checkout complete for slug: ${slug}${domain ? `, domain registered: ${domain}` : ''}`);
     return res.status(200).json({ received: true, domain });
   } catch (err) {
-    console.error('Domain registration error:', err.message);
+    console.error('Checkout processing error:', err.message);
+    await alertAdmin(event.id, `Payment not processed: ${slug}`, [`${slug} paid, but setting them up failed: ${err.message}`, 'Stripe will try again automatically. Check their account if you get this again tomorrow.']);
     // A non-2xx response asks Stripe to retry. A paid domain must never be
     // silently abandoned because a downstream registration or publish failed.
     return res.status(500).json({ error: err.message });

@@ -2,6 +2,7 @@ import { supabaseAdmin } from './_lib/supabase-admin.js';
 import { connectAnyDomain, normaliseDomain, setSiteLive } from './_lib/activate.js';
 import Stripe from 'stripe';
 import { notifyBusiness, notifyAdmins } from './_lib/push.js';
+import { emailCustomer, CUSTOMER_EMAILS } from './_lib/email.js';
 import { updateAddons } from './_lib/addon-subscriptions.js';
 const ACCOUNTS_SUPABASE_URL = 'https://vlisyfshmxdsjuybirxe.supabase.co';
 const ACCOUNTS_SUPABASE_ANON_KEY = 'sb_publishable_gYdn5HCo63B0qZj3tG-7ow_myAMHeEB';
@@ -50,7 +51,7 @@ export default async function handler(request, response) {
     if (body.action === 'list-logins' || body.action === 'delete-logins') return manageLogins(request, response, body);
     if (body.action === 'notify-admin') return notifyAdminFromCustomer(request, response, body);
     if (body.action === 'my-subscription') return mySubscription(request, response, body);
-    if (['account-info', 'update-login', 'send-reset', 'save-raw', 'cancel-plan', 'register-admin-push', 'push-customer'].includes(body.action)) return adminAction(request, response, body);
+    if (['account-info', 'update-login', 'send-reset', 'save-raw', 'cancel-plan', 'register-admin-push', 'push-customer', 'email-customer'].includes(body.action)) return adminAction(request, response, body);
     return connectDomain(request, response);
   }
   if (request.method !== 'GET') {
@@ -351,6 +352,14 @@ async function adminAction(request, response, body) {
     const r = await fetch(`${ACCOUNTS_SUPABASE_URL}/auth/v1/recover?redirect_to=${encodeURIComponent('https://brightsite.app/account/reset-password')}`, { method: 'POST', headers: { apikey: ACCOUNTS_SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({ email }) });
     return r.ok ? json(response, 200, { ok: true, email }) : json(response, 502, { error: 'Could not send the reset email' });
+  }
+
+  // After an upload: tell them by email too, since many customers don't have the app.
+  if (body.action === 'email-customer') {
+    const make = Object.hasOwn(CUSTOMER_EMAILS, body.kind) ? CUSTOMER_EMAILS[body.kind] : null;
+    if (!make) return json(response, 400, { error: 'Unknown email' });
+    const sent = await emailCustomer(supabase, row.user_id, make(data.raw?.name || row.name || '', data.liveUrl));
+    return json(response, 200, { sent });
   }
 
   if (body.action === 'push-customer') {

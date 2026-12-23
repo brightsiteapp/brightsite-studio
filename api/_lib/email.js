@@ -1,0 +1,65 @@
+import crypto from 'node:crypto';
+
+// Customer and admin emails, sent through Resend. Never throws: an email problem must not break
+// a payment or an upload. Returns true when Resend accepted it.
+const FROM = 'Tom at BrightSite <tom@brightsite.app>';
+const ALERT_TO = 'brightsiteapp@gmail.com';
+export const DASHBOARD = 'https://brightsite.app/account/dashboard';
+
+const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+export function renderEmail({ heading, paragraphs, button, unsubscribe }) {
+  const p = paragraphs.map(t => `<p style="margin:0 0 16px;font-size:16px;line-height:1.55;color:#3b4650">${esc(t)}</p>`).join('');
+  const b = button ? `<p style="margin:26px 0 8px"><a href="${esc(button.url)}" style="display:inline-block;background:#3B82F6;color:#ffffff;text-decoration:none;font-weight:700;font-size:16px;padding:14px 26px;border-radius:999px">${esc(button.label)}</a></p>` : '';
+  const u = unsubscribe ? `<br>Don’t want these reminders? <a href="${esc(unsubscribe)}" style="color:#757b80">Stop them</a>.` : '';
+  return `<!doctype html><html><body style="margin:0;background:#F4EDE6;font-family:'Avenir Next',Avenir,'Helvetica Neue',Arial,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px">
+<tr><td style="padding:0 4px 18px;font-size:22px;font-weight:800;color:#1C2832">BrightSite</td></tr>
+<tr><td style="background:#ffffff;border-radius:20px;padding:30px 28px"><h1 style="margin:0 0 16px;font-size:24px;line-height:1.25;color:#1C2832">${esc(heading)}</h1>${p}${b}</td></tr>
+<tr><td style="padding:18px 4px;font-size:13px;line-height:1.6;color:#757b80">Just reply to this email if you need anything. It comes straight to Tom.${u}</td></tr>
+</table></td></tr></table></body></html>`;
+}
+
+export async function sendEmail({ to, subject, key, headers, ...content }) {
+  if (!process.env.RESEND_API_KEY || !to) return false;
+  const lines = [content.heading, ...content.paragraphs, content.button && `${content.button.label}: ${content.button.url}`,
+    'Just reply to this email if you need anything.', content.unsubscribe && `Stop these reminders: ${content.unsubscribe}`];
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.RESEND_API_KEY}`, ...(key ? { 'Idempotency-Key': key } : {}) },
+      body: JSON.stringify({ from: FROM, reply_to: 'tom@brightsite.app', to: [to], subject, html: renderEmail(content), text: lines.filter(Boolean).join('\n\n'), ...(headers ? { headers } : {}) }),
+    });
+    if (!res.ok) console.error('Email failed:', res.status, (await res.text()).slice(0, 200));
+    return res.ok;
+  } catch (err) { console.error('Email failed:', err.message); return false; }
+}
+
+// Emails whoever owns the business, at the address they log in with.
+export async function emailCustomer(supabase, userId, content) {
+  if (!userId) return false;
+  const { data } = await supabase.auth.admin.getUserById(userId);
+  return sendEmail({ to: data?.user?.email, ...content });
+}
+
+export const CUSTOMER_EMAILS = {
+  preview: name => ({ subject: 'Your website preview is ready', heading: 'Your preview is ready to look at',
+    paragraphs: [`I’ve finished the preview${name ? ` for ${name}` : ' of your website'}. Have a look and tell me if you’d like anything changed.`, 'When you’re happy with it, you can put it live from your dashboard.'], button: { label: 'See my preview', url: DASHBOARD } }),
+  updated: name => ({ subject: 'Your website preview has been updated', heading: 'Your preview has been updated',
+    paragraphs: [`I’ve made changes to the preview${name ? ` for ${name}` : ' of your website'}. Take another look when you get a minute.`], button: { label: 'See the changes', url: DASHBOARD } }),
+  live: (name, url) => ({ subject: 'Your website is live', heading: `${name || 'Your website'} is live`,
+    paragraphs: ['Your website is online and ready to share. Send it to your customers and add it to your Google and social pages.'], button: { label: 'See my website', url: /^https:\/\//.test(url || '') ? url : DASHBOARD } }),
+};
+
+// Tells Tom when something behind the scenes has gone wrong. One email per problem per day.
+export async function alertAdmin(key, title, detail) {
+  return sendEmail({ to: ALERT_TO, key: `alert-${key}-${new Date().toISOString().slice(0, 10)}`.slice(0, 250), subject: `⚠️ ${title}`, heading: title, paragraphs: [].concat(detail) });
+}
+
+const sign = id => crypto.createHmac('sha256', process.env.CRON_SECRET || '').update('unsubscribe:' + id).digest('hex').slice(0, 32);
+export const unsubscribeUrl = id => `https://api.brightsite.app/api/unsubscribe?u=${id}&t=${sign(id)}`;
+export function validUnsubscribe(id, token) {
+  const a = Buffer.from(sign(id)), b = Buffer.from(String(token || ''));
+  return !!process.env.CRON_SECRET && a.length === b.length && crypto.timingSafeEqual(a, b);
+}

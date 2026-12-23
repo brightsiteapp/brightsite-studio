@@ -37,10 +37,14 @@
   "crons": [
     {
       "path": "/api/register-domain",
-      "schedule": "0 4 * * *"
+      "schedule": "0 10 * * *"
     }
   ],
   "rewrites": [
+    {
+      "source": "/api/unsubscribe",
+      "destination": "/api/lookup?fn=unsubscribe"
+    },
     {
       "source": "/api/business-lookup",
       "destination": "/api/lookup?fn=business-lookup"

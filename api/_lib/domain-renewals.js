@@ -1,6 +1,8 @@
 import Stripe from 'stripe';
 import { supabaseAdmin } from './supabase-admin.js';
 import { getLiveDomainQuote } from './domain-pricing.js';
+import { alertAdmin } from './email.js';
+import { runFollowups } from './followups.js';
 import { connectDomainToSite, setSiteLive, connectAnyDomain } from './activate.js';
 
 // Nightly (Vercel cron). Cloudflare auto-renews every domain on BrightSite's account, so:
@@ -59,6 +61,23 @@ async function findSubscription(stripe, data) {
   if (!customer) return null;
   const subs = await stripe.subscriptions.list({ customer: customer.id, status: 'all', limit: 10 });
   return subs.data.find(s => LIVE_STATUSES.includes(s.status)) || subs.data[0] || null;
+}
+
+// Every live Stripe plan should be switched on in our records. If one isn't, a payment got lost.
+export async function unmatchedPlans(stripe, supabase) {
+  const { data: rows, error } = await supabase.from('businesses').select('id,data');
+  if (error) throw error;
+  const byId = new Map(rows.map(r => [r.id, r.data || {}]));
+  const problems = [];
+  for await (const sub of stripe.subscriptions.list({ status: 'active', limit: 100 })) {
+    const slug = sub.metadata?.slug;
+    if (!slug || sub.metadata?.addon) continue;
+    const data = byId.get(slug);
+    if (!data) problems.push(`${slug}: paying in Stripe, but there’s no such business`);
+    else if (!data.planActive) problems.push(`${slug}: paying in Stripe, but their plan isn’t switched on`);
+    else if (data.stripeSubscriptionId !== sub.id) problems.push(`${slug}: subscription ${sub.id} isn’t saved on their account`);
+  }
+  return problems;
 }
 
 // Served through api/register-domain.js (GET) to stay within Vercel Hobby's 12-function limit.
@@ -138,6 +157,12 @@ export async function runDomainRenewals(req, res) {
       entry.error = err.message;
     }
   }
-  console.log('[domain-renewals]', JSON.stringify(report));
-  res.status(200).json({ dry, checked: report.length, report });
+  // Each nightly job runs on its own, so one failing doesn't stop the others.
+  const problems = report.filter(r => r.error).map(r => `Domain ${r.domain} (${r.slug}): ${r.error}`);
+  let followups = [];
+  try { problems.push(...await unmatchedPlans(stripe, supabase)); } catch (err) { problems.push('Checking payments failed: ' + err.message); }
+  try { followups = await runFollowups(supabase, dry); } catch (err) { problems.push('Sending follow-ups failed: ' + err.message); }
+  if (problems.length && !dry) await alertAdmin('nightly', 'BrightSite nightly check found a problem', problems);
+  console.log('[nightly]', JSON.stringify({ report, problems, followups }));
+  res.status(200).json({ dry, checked: report.length, report, problems, followups });
 }

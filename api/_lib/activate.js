@@ -1,4 +1,5 @@
 import { supabaseAdmin } from './supabase-admin.js';
+import { emailCustomer, CUSTOMER_EMAILS } from './email.js';
 
 const CF_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID;
 const CF_API_TOKEN  = process.env.CLOUDFLARE_API_TOKEN;
@@ -103,7 +104,7 @@ export async function markBusinessLive(slug, domain, publishOnPayment) {
   if (!slug) return;
   const supabase = supabaseAdmin();
   const { data: row, error: readError } = await supabase
-    .from('businesses').select('name,data').eq('id', slug).single();
+    .from('businesses').select('name,user_id,data').eq('id', slug).single();
   if (readError) throw readError;
   const previous = row?.data || {};
 
@@ -145,6 +146,7 @@ export async function markBusinessLive(slug, domain, publishOnPayment) {
   // only the first time: a webhook retry must not announce it again
   if (publishOnPayment && published && !previous.published) {
     const businessName = row?.name || previous?.raw?.name || '';
+    await emailCustomer(supabase, row?.user_id, { ...CUSTOMER_EMAILS.live(businessName, liveUrl), key: `live-${slug}-${new Date().toISOString().slice(0, 10)}` });
     await notifyClientLive(supabase, slug, previous.pushToken, businessName, liveUrl);
   }
 }
