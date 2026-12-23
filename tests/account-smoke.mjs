@@ -98,6 +98,19 @@ const tests = {
     assert.match(await attempt('a@gmial.com'), /Did you mean a@gmail\.com/);
     assert.match(await attempt('a@gmial.com'), /reached signup/, 'second press goes through');
   },
+  async 'BrightBuilder photos can be skipped with Next'() {
+    for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+      const done = { business: true, details: true, hours: true, prices: true };
+      const t = await open('/account/dashboard', { session: user, viewport, api: c => isLoad(c) ? { json: [row({ demoUrl: '', raw: { name: 'Shop', buildChoice: 'manual', sectionDoneClicked: done } })] } : null });
+      const panel = t.page.locator('[data-section-panel="media"]');
+      await panel.getByText('No photos yet? Just press Next and add them later.').waitFor();
+      if (process.env.SHOT) { await t.page.waitForTimeout(500); await t.page.screenshot({ path: `${process.env.SHOT}/photos-${viewport.width}.png` }); }
+      await panel.getByRole('button', { name: 'Next' }).click();
+      await t.page.locator('[data-section-panel="extras"]').getByText('Step 6 of 7').waitFor();
+      assert.deepEqual(t.errors, []);
+      await t.context.close();
+    }
+  },
   async 'US checkout shows dollars'() {
     const t = await open('/checkout?plan=pro&slug=shop&billing=monthly&addon_booking=1', { country: 'US' });
     await t.page.waitForFunction(() => document.getElementById('annual-save').textContent.includes('$36'));

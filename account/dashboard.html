@@ -951,7 +951,7 @@
       <div class="builder-section" data-section-panel="media" hidden>
         <div class="section-head"><h2 class="section-title">Edit your website</h2><button type="button" class="builder-done" data-back>Done</button></div>
         <h3>Photos &amp; logo</h3>
-        <p class="media-intro">Add the images you want to use. Everything here is optional and can be changed later.</p>
+        <p class="media-intro">Add your logo and any photos you want to use. <b>No photos yet? Just press <span id="mediaSkipBtnName">Done</span> and add them later.</b></p>
         <div class="media-upload-grid">
           <label class="media-upload-rect">
             <div class="media-upload-rect-inner" id="logoRectInner">
@@ -2717,6 +2717,7 @@
     var wp = document.getElementById('websitePanel');
     if (wp && wp.scrollTo) wp.scrollTo({ top: 0, behavior: 'instant' });
 
+    document.getElementById('mediaSkipBtnName').textContent = guidedFlow ? 'Next' : 'Done';
     // Guided flow: one button per step ("Next"), and "Send to designer" on the last step
     document.querySelectorAll('.builder-section').forEach(function(el) {
       var t = el.querySelector('.section-head .section-title');
