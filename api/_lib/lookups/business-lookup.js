@@ -133,8 +133,8 @@ async function fetchByPlaceId(placeId, key) {
     }
   });
   if (!response.ok) {
-    console.error('Place details failed', response.status, await response.text());
-    return null;
+    if (response.status === 404) return null; // no such place
+    throw new Error(`Google refused the lookup: ${response.status} ${await response.text()}`);
   }
   return response.json();
 }
@@ -150,8 +150,7 @@ async function fetchByTextSearch(name, location, key) {
     body: JSON.stringify({ textQuery: `${name}, ${location}`, maxResultCount: 5, languageCode: 'en-GB' })
   });
   if (!response.ok) {
-    console.error('Places lookup failed', response.status, await response.text());
-    return null;
+    throw new Error(`Google refused the lookup: ${response.status} ${await response.text()}`);
   }
   const data = await response.json();
   const ranked = (data.places || []).map(place => ({
