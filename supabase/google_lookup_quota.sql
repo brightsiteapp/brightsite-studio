@@ -1,3 +1,4 @@
+-- Google lookup limits and cache. Only our server (service_role) can use these. Safe to run again.
 create table if not exists public.google_lookup_quota (
   period_type text not null check (period_type in ('day', 'month')),
   period_start date not null,
@@ -78,9 +79,9 @@ begin
 end;
 $$;
 
-revoke all on function public.claim_google_lookup() from public, authenticated;
-revoke all on function public.get_business_lookup_cache(text) from public, authenticated;
-revoke all on function public.store_business_lookup_cache(text, jsonb) from public, authenticated;
-grant execute on function public.claim_google_lookup() to anon, service_role;
-grant execute on function public.get_business_lookup_cache(text) to anon, service_role;
-grant execute on function public.store_business_lookup_cache(text, jsonb) to anon, service_role;
+revoke all on function public.claim_google_lookup() from public, anon, authenticated;
+grant execute on function public.claim_google_lookup() to service_role;
+revoke all on function public.get_business_lookup_cache(text) from public, anon, authenticated;
+grant execute on function public.get_business_lookup_cache(text) to service_role;
+revoke all on function public.store_business_lookup_cache(text, jsonb) from public, anon, authenticated;
+grant execute on function public.store_business_lookup_cache(text, jsonb) to service_role;

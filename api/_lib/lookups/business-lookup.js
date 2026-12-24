@@ -172,7 +172,7 @@ export default async function handler(request, response) {
   const key = process.env.GOOGLE_MAPS_API_KEY;
   if (!key) return response.status(503).json({ error: 'Business lookup is not configured' });
   const supabaseUrl = process.env.SUPABASE_URL;
-  const supabaseKey = process.env.SUPABASE_ANON_KEY;
+  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!supabaseUrl || !supabaseKey) return response.status(503).json({ error: 'Safe lookup quota is not configured' });
 
   const placeId = String(request.query.placeId || '').trim().slice(0, 200);
