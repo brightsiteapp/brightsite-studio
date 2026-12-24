@@ -644,17 +644,6 @@
   .preview-placeholder[data-state="todo"]::before{opacity:0 !important}
   .preview-placeholder[data-state="all-done"]::before{filter:drop-shadow(0 0 7px #7FB2FF) drop-shadow(0 0 22px #3B82F6) !important}
   #builderList .sec-btn.is-active{box-shadow:0 0 0 2px #3B82F6 !important}
-  /* ---- progress tracker ---- */
-  .bs-progress{flex:none;display:flex;margin:0;padding:14px 12px 12px;list-style:none}
-  .bs-progress[hidden]{display:none}
-  .bs-progress li{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;gap:7px;font-size:11.5px;font-weight:600;color:#757b80;text-align:center}
-  .bs-progress li+li::before{content:'';position:absolute;top:9px;right:calc(50% + 14px);left:calc(-50% + 14px);height:3px;border-radius:3px;background:rgba(28,40,50,.12)}
-  .bs-progress i{width:20px;height:20px;border-radius:50%;background:rgba(28,40,50,.12);display:grid;place-items:center}
-  .bs-progress .done i,.bs-progress .done+li::before{background:#249B58!important}
-  .bs-progress .done i::after{content:'';width:9px;height:5px;border:solid #fff;border-width:0 0 2.2px 2.2px;transform:translateY(-1px) rotate(-45deg)}
-  .bs-progress .now{color:#1C2832;font-weight:800}
-  .bs-progress .now i{background:var(--accent)}
-  .bs-progress .now i::after{content:'';width:8px;height:8px;border-radius:50%;background:#fff}
   /* ---- calmer cards: colour, not outlines ---- */
   #builderList:not(.preview-sent) .sec-btn,#builderList:not(.preview-sent) .sec-btn:hover{border-color:transparent !important;background:#fdeeea !important;box-shadow:none !important}
   #builderList:not(.preview-sent) .sec-btn:hover{background:#fbe5df !important}
@@ -802,9 +791,6 @@
     <button type="button" id="mobileAccountTab" aria-selected="false">Account</button>
   </div>
 </nav>
-<ol class="bs-progress" id="bsProgress" aria-label="Your website’s progress" hidden>
-  <li><i></i><span>Info sent</span></li><li><i></i><span>Building</span></li><li><i></i><span>Preview</span></li><li><i></i><span>Live</span></li>
-</ol>
 
 <main id="appBody" hidden>
 
@@ -1826,24 +1812,7 @@
     return liveUrl || toSiteUrl(data.demoUrl) || toSiteUrl(data.previewUrl) || toSiteUrl(data.liveUrl);
   }
 
-  // Info sent → Building → Preview → Live. Goes away once they're live.
-  function renderProgress() {
-    var bar = document.getElementById('bsProgress');
-    if (!business) { bar.hidden = true; return; }
-    var veil = document.getElementById('pathChoiceVeil');
-    var hasPreview = !!getPreviewUrl();
-    bar.hidden = isLive || isAdminView || !!activeSection || (veil && !veil.hidden) || !!(business.data && business.data.published);
-    var step = hasPreview ? 2 : needsSending() ? 0 : 1; // the step they're on now
-    Array.prototype.forEach.call(bar.children, function(li, i) {
-      li.className = i < step ? 'done' : i === step ? 'now' : '';
-      if (i === step) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
-    });
-    var labels = [step === 0 ? 'Send info' : 'Info sent', step > 1 ? 'Built' : 'Building', step === 2 ? 'Preview ready' : 'Preview', 'Live'];
-    bar.querySelectorAll('span').forEach(function(s, i) { s.textContent = labels[i]; });
-  }
-
   function renderWebsiteStatus() {
-    renderProgress();
     var data = (business && business.data) || {};
     var raw = data.raw || {};
     var status = document.getElementById('websiteStatus');
@@ -2059,7 +2028,6 @@
     document.getElementById('pathPickScreen').hidden = !!raw.autoStarted;
     document.getElementById('pathAutoScreen').hidden = !raw.autoStarted;
     document.getElementById('pathChoiceVeil').hidden = false;
-    renderProgress();
     // Pre-fill full name if we have it
     var nameEl = document.getElementById('pathFullName');
     if (nameEl && !nameEl.value) nameEl.value = raw.fullName || '';
@@ -2150,7 +2118,6 @@
           fetch('https://brightsite-notify-lead.notify-lead-worker.workers.dev/', { method: 'POST', body: notify }).catch(function() {});
           fetch('https://api.brightsite.app/api/send-welcome', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ slug: slug, fullName: raw.fullName, buildChoice: 'designer' }) }).catch(function() {});
           veil.hidden = true;
-          renderProgress();
           sectionDoneClicked = {};
           updateSectionChecks();
           renderDraftBanner();
@@ -2819,7 +2786,6 @@
       }
       gb.style.display = guidedFlow && GUIDED_STEPS.indexOf(el.dataset.sectionPanel) > -1 ? 'flex' : 'none';
     });
-    if (business) renderProgress();
     var dm = document.getElementById('deskMakeLive');
     if (dm && guidedFlow) dm.hidden = true;
     else if (typeof updateWebsiteAppHeader === 'function') updateWebsiteAppHeader();

@@ -111,25 +111,6 @@ const tests = {
       await t.context.close();
     }
   },
-  async 'progress tracker shows the right step'() {
-    const cases = [
-      [{ demoUrl: '', raw: { name: 'Shop', draft: true, buildChoice: 'x', sectionDoneClicked: { business: true } } }, 'Send info'],
-      [{ demoUrl: '', raw: { name: 'Shop', sentToDesigner: true, draft: false } }, 'Building'],
-      [{ demoUrl: 'https://preview.test/', previewSent: true, raw: { name: 'Shop', sentToDesigner: true, draft: false } }, 'Preview ready'],
-      [{ demoUrl: '', raw: { name: 'Shop' } }, null],
-      [{ demoUrl: 'https://preview.test/', published: true, planActive: true, raw: { name: 'Shop', sentToDesigner: true, draft: false } }, null],
-    ];
-    await Promise.all(cases.map(async ([data, now]) => {
-      const t = await open('/account/dashboard', { session: user, api: c => isLoad(c) ? { json: [row(data)] } : null });
-      await t.page.locator('#appBody:not([hidden])').waitFor();
-      await t.page.waitForTimeout(700);
-      const bar = t.page.locator('#bsProgress');
-      if (now) assert.equal(await bar.locator('li.now').innerText(), now);
-      else assert.equal(await bar.isVisible(), false, 'tracker hidden for ' + JSON.stringify(data));
-      assert.deepEqual(t.errors, []);
-      await t.context.close();
-    }));
-  },
   async 'US checkout shows dollars'() {
     const t = await open('/checkout?plan=pro&slug=shop&billing=monthly&addon_booking=1', { country: 'US' });
     await t.page.waitForFunction(() => document.getElementById('annual-save').textContent.includes('$36'));
