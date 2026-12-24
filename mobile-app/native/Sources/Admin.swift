@@ -332,7 +332,11 @@ struct ClientView: View {
         .task(id: section) {
             while !Task.isCancelled { await store.loadMessages(); try? await Task.sleep(for: .seconds(section == .messages ? 4 : 20)) }
         }
-        .onChange(of: phase) { _, now in if now == .background { save() } }
+        .onChange(of: phase) { _, now in
+            if now == .background { save() }
+            if now == .active { Task { await model.load(); await store.checkLive() } } // back from uploading their website
+        }
+        .onChange(of: model.client(client.id).map { $0.data as NSDictionary }) { _, data in if let data = data as? JSON { store.update(from: data) } }
         .onDisappear { save() }
     }
 
@@ -340,6 +344,8 @@ struct ClientView: View {
     private func save() {
         let store = store, model = model
         Task {
+            let id = UIApplication.shared.beginBackgroundTask()
+            defer { UIApplication.shared.endBackgroundTask(id) }
             do { try await store.save(); await model.load() } catch { model.note = "Your last changes to \(client.name) didn’t save. Open it and try again." }
         }
     }

@@ -39,6 +39,7 @@ final class API {
     func send(_ url: String, method: String = "GET", headers: [String: String] = [:], body: Data? = nil) async throws -> (Data, Int) {
         guard let u = URL(string: url) else { throw APIError(message: "That address isn’t valid.") }
         #if DEBUG
+        if Demo.down { throw APIError(message: "No signal") }
         if let fake = Demo.respond(method: method, url: u, body: body) { return (fake, 200) }
         #endif
         var r = URLRequest(url: u, timeoutInterval: 30)

@@ -151,11 +151,10 @@ struct Form: Equatable {
 struct StrengthItem { let points: Int; let done: Bool; let step: Step; let tip: String }
 
 enum Stage: String {
-    case todo, allDone, building, ready, live, offline
+    case todo, building, ready, live, offline
     var label: String {
         switch self {
         case .todo: "Add your info"
-        case .allDone: "Ready to send"
         case .building: "Being built"
         case .ready: "Preview ready"
         case .live: "Live"
@@ -165,7 +164,6 @@ enum Stage: String {
     var color: Color {
         switch self {
         case .todo: Color(hex: 0xF4583F)
-        case .allDone: Color(hex: 0x8B5CF6)
         case .building: Color(hex: 0xF59E0B)
         case .ready: Color(hex: 0x3B82F6)
         case .live: Color(hex: 0x22B866)
@@ -175,7 +173,6 @@ enum Stage: String {
     var ink: Color {
         switch self {
         case .todo: Color(hex: 0xC2321C)
-        case .allDone: Color(hex: 0x6D3FE0)
         case .building: Color(hex: 0x97590A)
         case .ready: Color(hex: 0x2563EB)
         case .live: Color(hex: 0x177A43)
@@ -240,7 +237,7 @@ final class Store {
     var allDone: Bool { done.count == Step.allCases.count }
     var stage: Stage {
         if live { return .live }
-        if previewURL == nil { return needsSending ? (allDone ? .allDone : .todo) : .building }
+        if previewURL == nil { return needsSending ? .todo : .building }
         return paying ? .offline : .ready
     }
     var needsChoice: Bool { raw["buildChoice"] == nil && !sent && raw["draft"] == nil && previewURL == nil && !live }
@@ -306,7 +303,15 @@ final class Store {
         hydrating = true
         loaded = data; fills += 1
         record = data
-        form = Form(raw: raw, accountEmail: isClient ? "" : email)
+        // Nothing different: leave the form alone. Otherwise lists keep their identities, so a pop-up open on one still saves to it.
+        var new = Form(raw: raw, accountEmail: isClient ? "" : email), a = JSON(), b = JSON()
+        new.write(into: &a); form.write(into: &b)
+        if !(a as NSDictionary).isEqual(to: b) || form.ownerEmail.isEmpty {
+            for i in new.services.indices where i < form.services.count { new.services[i].id = form.services[i].id }
+            for i in new.offers.indices where i < form.offers.count { new.offers[i].id = form.offers[i].id }
+            for i in new.reviews.indices where i < form.reviews.count { new.reviews[i].id = form.reviews[i].id }
+            form = new
+        }
         let clicked = raw["sectionDoneClicked"] as? [String: Bool] ?? [:]
         done = Set(Step.allCases.filter { clicked[$0.rawValue] == true })
         live = data["published"] as? Bool ?? false
@@ -317,11 +322,27 @@ final class Store {
     /// Picks up a new preview, payment or change made on the website while the app was closed.
     func refresh() async {
         guard screen == .home, builderStep == nil, saveState != .saving, saveTask == nil else { return }
-        if let row = try? await api.loadBusiness(), saveTask == nil, builderStep == nil, !(row.data as NSDictionary).isEqual(to: loaded) {
+        // The last changes never reached the server: send them again rather than loading over them.
+        if saveState == .failed { try? await save(); return }
+        if let row = try? await api.loadBusiness(), saveTask == nil, saveState != .saving, saveState != .failed, builderStep == nil, !(row.data as NSDictionary).isEqual(to: loaded) {
             withAnimation(.smooth) { hydrate(row.data) }
         }
         await checkLive()
         await loadMessages()
+    }
+
+    /// Edits wait a moment before saving. Leaving the app mustn't cut that short.
+    func finishSaving() async {
+        guard saveTask != nil || saveState == .failed else { return }
+        let id = UIApplication.shared.beginBackgroundTask()
+        try? await save()
+        UIApplication.shared.endBackgroundTask(id)
+    }
+
+    /// The admin's copy of a customer, after something changed elsewhere, such as an upload on the website.
+    func update(from data: JSON) {
+        guard isClient, saveTask == nil, saveState != .saving, saveState != .failed, !(data as NSDictionary).isEqual(to: loaded) else { return }
+        withAnimation(.smooth) { hydrate(data) }
     }
 
     func checkLive() async {
@@ -384,6 +405,7 @@ final class Store {
             if live { latest["needsPublish"] = true }
             let name = raw["name"] as? String ?? latest["name"] as? String ?? ""
             record = try await api.saveBusiness(id: slug, name: name, record: latest)
+            loaded = record
             tellTom(before: before)
         }
         writing = task
@@ -466,6 +488,7 @@ final class Store {
         latest["published"] = on; latest["manuallyOffline"] = !on
         if on, let u = res?["url"] as? String { latest["liveUrl"] = u }
         record = try await api.saveBusiness(id: slug, name: form.name, record: latest)
+        loaded = record
         withAnimation(.bouncy) { live = on }
         _ = try? await api.admin(["action": "notify-admin", "kind": on ? "online" : "offline", "slug": slug, "from": "app"])
     }

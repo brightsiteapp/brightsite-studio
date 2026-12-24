@@ -18,7 +18,7 @@ struct AccountTab: View {
                 Text("Account").font(.bright(30, .heavy)).foregroundStyle(Color.ink).padding(.top, 8)
                 VStack(alignment: .leading, spacing: 0) {
                     info("Plan", store.paying ? "Active\(renews)" : "Not started", "creditcard.fill"); Divider()
-                    info("Web address", store.record["customDomain"] as? String ?? store.liveURL?.host() ?? "Not set up yet", "globe"); Divider()
+                    info("Web address", store.liveURL.map { ($0.host() ?? "") + ($0.path() == "/" ? "" : $0.path()) } ?? "Not set up yet", "globe"); Divider()
                     info("Login email", store.email, "envelope.fill")
                 }.card(16)
                 NotificationsRow(detail: "Hear when your website is ready or Tom replies").card(16)

@@ -626,10 +626,6 @@
   #builderList:not(.preview-sent) .sec-btn.is-complete{background:#f0faf4 !important;border-color:#b6ddc6 !important;box-shadow:0 0 0 3px rgba(36,155,88,.08),0 0 10px rgba(36,155,88,.15) !important}
   #builderList:not(.preview-sent) .sec-btn.is-complete:hover{box-shadow:0 0 0 3px rgba(36,155,88,.12),0 0 14px rgba(36,155,88,.22) !important}
   #builderList.preview-sent .sec-btn{background:#fff !important;border:1px solid rgba(28,40,50,.14) !important;box-shadow:none !important}
-  /* before the details are sent: amber B while filling in; green B once all done */
-  .preview-placeholder[data-state="loading"]::before{filter:drop-shadow(0 0 7px #7FB2FF) drop-shadow(0 0 22px #3B82F6) !important}
-  .preview-placeholder[data-state="todo"]::before{filter:drop-shadow(0 0 7px #FFD27F) drop-shadow(0 0 22px #F59E0B) !important}
-  .preview-placeholder[data-state="all-done"]::before{filter:drop-shadow(0 0 7px #7FD9A8) drop-shadow(0 0 22px #22c55e) !important}
   .wah-make-live:disabled{opacity:.45;cursor:not-allowed}
   @media(max-width:430px){
     #websiteAppHeader{gap:6px}
@@ -642,10 +638,9 @@
   .preview-placeholder{background:#141A1E !important;padding:32px 24px !important}
   .preview-placeholder::before{content:'' !important;position:relative !important;inset:auto !important;width:64px;height:70px;margin-bottom:28px;flex:none;
     background:url(../img/brightsite-b-white.png) center/contain no-repeat !important;-webkit-mask:none;mask:none;
-    filter:drop-shadow(0 0 7px #7FB2FF) drop-shadow(0 0 22px #3B82F6);animation:bsBPulse 2.8s ease-in-out infinite !important;transition:background .5s}
+    filter:drop-shadow(0 0 16px rgba(59,130,246,.6));animation:bsBPulse 2.8s ease-in-out infinite !important;transition:background .5s}
   .preview-placeholder::before{transition:opacity .9s ease,filter .9s ease}
   .preview-placeholder[data-state="todo"]::before{opacity:0 !important}
-  .preview-placeholder[data-state="all-done"]::before{filter:drop-shadow(0 0 7px #7FB2FF) drop-shadow(0 0 22px #3B82F6) !important}
   #builderList .sec-btn.is-active{box-shadow:0 0 0 2px #3B82F6 !important}
   /* ---- calmer cards: colour, not outlines ---- */
   #builderList:not(.preview-sent) .sec-btn,#builderList:not(.preview-sent) .sec-btn:hover{border-color:transparent !important;background:#fdeeea !important;box-shadow:none !important}
@@ -677,7 +672,8 @@
   .guided-on .guided-back{display:flex}
   .guided-host[hidden]{display:none}
   .guided-open .fake-browser,.guided-open .fake-phone{display:none !important}
-  @keyframes bsBPulse{0%,100%{opacity:.35;transform:scale(.92)}50%{opacity:1;transform:scale(1)}}
+  /* solid white B with a soft logo-blue glow breathing behind it, like the app */
+  @keyframes bsBPulse{0%,100%{filter:drop-shadow(0 0 9px rgba(59,130,246,.45));transform:scale(1)}50%{filter:drop-shadow(0 0 20px rgba(59,130,246,.85));transform:scale(1.04)}}
   .preview-placeholder-biz{display:none !important}
   .preview-placeholder .preview-placeholder-title{background:none !important;-webkit-text-fill-color:#fff !important;color:#fff;animation:none !important;filter:none !important;font-size:18px !important;margin-bottom:6px !important}
   .preview-placeholder .preview-placeholder-sub{color:rgba(255,255,255,.6) !important;font-weight:400 !important;font-size:14px;max-width:240px}
@@ -796,7 +792,6 @@
   @property --stage{syntax:'<color>';inherits:true;initial-value:#3B82F6}
   body{--stage:#3B82F6;--stage-ink:#2563EB;transition:--stage 1.2s ease}
   body[data-stage="todo"]{--stage:#F4583F;--stage-ink:#C2321C}
-  body[data-stage="all-done"]{--stage:#8B5CF6;--stage-ink:#6D3FE0}
   body[data-stage="building"]{--stage:#F59E0B;--stage-ink:#97590A}
   body[data-stage="ready"]{--stage:#3B82F6;--stage-ink:#2563EB}
   body[data-stage="live"]{--stage:#22B866;--stage-ink:#177A43}
@@ -1979,10 +1974,10 @@
       headerPill.hidden = false;
       // same states as the app's status pill
       var _todo = needsSending();
-      var st = isLive ? 'live' : !getPreviewUrl() ? (_todo ? (allSectionsDone() ? 'all-done' : 'todo') : 'building') : isPaying ? 'offline' : 'ready';
+      var st = isLive ? 'live' : !getPreviewUrl() ? (_todo ? 'todo' : 'building') : isPaying ? 'offline' : 'ready';
       headerPill.dataset.state = st;
       document.body.dataset.stage = st;
-      headerLabel.textContent = { live: 'Live', todo: 'Add your info', 'all-done': 'Ready to send', building: 'Being built', offline: 'Offline', ready: 'Preview ready' }[st];
+      headerLabel.textContent = { live: 'Live', todo: 'Add your info', building: 'Being built', offline: 'Offline', ready: 'Preview ready' }[st];
     }
 
     if (urlLink) {
@@ -3644,6 +3639,37 @@
     autoSaveTimer = setTimeout(runAutoSave, 1800);
   }
 
+  // Leaving the page straight after typing: save now instead of waiting.
+  function saveBeforeLeaving() { if (hasPendingEdit) { clearTimeout(autoSaveTimer); runAutoSave(); } }
+  window.addEventListener('pagehide', saveBeforeLeaving);
+  document.addEventListener('visibilitychange', function() { if (document.hidden) saveBeforeLeaving(); else refreshBusiness(); });
+
+  // Picks up a new preview, payment or change made elsewhere while this page is open. Never while someone is editing.
+  var lastSeenData = '';
+  function busyEditing() {
+    var a = document.activeElement;
+    return document.hidden || hasPendingEdit || autoSaveInFlight || guidedFlow || !document.getElementById('bsSheet').hidden || !!document.getElementById('paymentNotice')
+      || !document.getElementById('pathChoiceVeil').hidden || !!(pendingUploads.logo || pendingUploads.hero || pendingUploads.gallery.length)
+      || !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.id !== 'msgsInput');
+  }
+  function refreshBusiness() {
+    if (isAdminView || !business || !slug || busyEditing()) return;
+    var before = business;
+    authenticatedFetch(SUPABASE_URL + '/rest/v1/businesses?select=*&id=eq.' + encodeURIComponent(slug), { headers: authHeaders() })
+      .then(function(r) { return r.ok ? r.json() : []; })
+      .then(function(rows) {
+        var row = rows && rows[0], text = row && row.data && row.data.raw ? JSON.stringify(row.data) : '';
+        if (!text || text === lastSeenData || business !== before || busyEditing()) return;
+        lastSeenData = text;
+        business = row;
+        isPaying = !!row.data.planActive;
+        isLive = !!row.data.published;
+        populateBuilderFields(row.data.raw);
+        renderAccountCards(); renderWebsiteStatus(); updateWebsiteAppHeader(); updatePreviewCard(); renderDraftBanner(); renderWelcomeMessage(); checkSiteLive();
+      }).catch(function() {});
+  }
+  setInterval(refreshBusiness, 30000);
+
   function showSaveError(show) {
     var box = document.getElementById('saveError');
     if (!box) {
@@ -3718,16 +3744,18 @@
       var galleryFiles = pendingUploads.gallery.slice();
       pendingUploads.gallery = [];
       galleryFiles.forEach(function(f) {
-        uploadTasks.push(uploadMedia(f, 'gallery').then(function(url) { if (!url) return; media.gallery.push(url); business.data.raw.gallery = media.gallery.slice(); renderGallery(); }));
+        uploadTasks.push(uploadMedia(f, 'gallery').then(function(url) { if (!url) { pendingUploads.gallery.push(f); return; } media.gallery.push(url); business.data.raw.gallery = media.gallery.slice(); renderGallery(); })); // a failed one is tried again with the next save
       });
     }
 
     Promise.all(uploadTasks).then(function() {
       var record = Object.assign({}, business.data, { updatedAt: new Date().toISOString() });
+      var body = JSON.stringify({ p_id: slug, p_name: record.name, p_user_id: session.user_id, p_data: record, p_updated_at: record.updatedAt });
       return authenticatedFetch(SUPABASE_URL + '/rest/v1/rpc/upsert_business', {
         method: 'POST',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ p_id: slug, p_name: record.name, p_user_id: session.user_id, p_data: record, p_updated_at: record.updatedAt })
+        body: body,
+        keepalive: document.hidden && new Blob([body]).size < 60000 // finishes even if the page is closing
       });
     }).then(function(res) {
       if (!res.ok) throw new Error('Save failed (' + res.status + ')');

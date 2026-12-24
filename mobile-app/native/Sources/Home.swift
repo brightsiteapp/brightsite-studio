@@ -26,7 +26,7 @@ struct HomeView: View {
             store.sentCelebration = false
             Task { try? await Task.sleep(for: .seconds(2)); await Push.shared.ask() } // they've just sent their details, so they know what they'd hear about
         }
-        .task { if !store.needsSending { await Push.shared.ask() } }
+        .task { if store.needsSending { await Push.shared.check() } else { await Push.shared.ask() } }
         .onChange(of: Push.shared.tap, initial: true) { _, t in
             guard let t else { return }
             Push.shared.tap = nil
@@ -223,23 +223,23 @@ struct SiteStage: View {
     }
 }
 
-/// Shown until a preview is uploaded. Matches the web dashboard: a white B fading in and out with a blue glow.
+/// Shown until a preview is uploaded: a white B with a soft blue glow that breathes. Same words as the web dashboard.
 struct Building: View {
     @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
         VStack(spacing: 0) {
             TimelineView(.animation(paused: still)) { t in
                 let on = still ? 1 : (1 - cos(t.date.timeIntervalSinceReferenceDate / 2.8 * 2 * .pi)) / 2
-                Image("LogoB").resizable().scaledToFit().frame(width: 64, height: 70)
-                    .shadow(color: Color(hex: 0x7FB2FF), radius: 7).shadow(color: .brand, radius: 22)
-                    .scaleEffect(0.92 + 0.08 * on).opacity(0.35 + 0.65 * on)
+                Image("LogoB").resizable().scaledToFit().frame(width: 62)
+                    .shadow(color: .brand.opacity(0.4 + 0.35 * on), radius: 12 + 12 * on)
+                    .scaleEffect(1 + 0.04 * on)
             }.frame(height: 70).padding(.bottom, 28).accessibilityHidden(true)
             Text("Building your preview").font(.bright(18, .heavy)).foregroundStyle(.white).padding(.bottom, 6)
             Text("We’ll email you as soon as it’s ready to review.").font(.bright(14)).foregroundStyle(.white.opacity(0.6)).frame(maxWidth: 240)
         }
         .multilineTextAlignment(.center).padding(.horizontal, 24).padding(.vertical, 32).frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { GeometryReader { g in
-            Color(hex: 0x141A1E).overlay { EllipticalGradient(stops: [.init(color: Color(hex: 0x22365C), location: 0), .init(color: Color(hex: 0x141A1E), location: 0.7)], center: .init(x: 0.5, y: 0.3), endRadiusFraction: 1).frame(width: g.size.width, height: g.size.height) }
+            RadialGradient(colors: [Color(hex: 0x1F3A68), Color(hex: 0x141B22)], center: .center, startRadius: 10, endRadius: max(330, g.size.height / 2))
         } }
     }
 }

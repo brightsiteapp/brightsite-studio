@@ -11,6 +11,7 @@ enum Demo {
     static var row: JSON = [:]
     static var hasRow = false
     static var isLive = false
+    static var down = false
     static var calls: [String] = []
     static var admin: AdminModel?
     static let asAdmin = ProcessInfo.processInfo.environment["BS_ADMIN"] != nil
@@ -126,6 +127,7 @@ m.tab = .accounts; m.paths[.accounts] = [Route(id: "sisko-hair", section: s)]; a
         await snap("a8-from-alert"); check("no banner for the chat on screen", !Push.shared.show(.init(slug: "sisko-hair", tab: "messages", admin: true)) && Push.shared.show(.init(slug: "oak-joinery", tab: "messages", admin: true)))
         m.paths[.accounts] = []; try? await Task.sleep(for: .seconds(0.8))
         await m.open(.init(slug: "gone", tab: "website", admin: true)); check("an alert for a deleted customer opens the list", m.paths[.accounts] == [])
+        var up = m.client("sisko-hair")!.data; up["demoUrl"] = "https://brightsite.app"; c.update(from: up); check("a new upload shows without reopening the customer", c.previewURL != nil && c.stage == .ready)
         c.deleted = true; bodies = []; c.form.phone = "x"; try? await c.save(); check("nothing saved to a deleted account", bodies.isEmpty)
         store.api.signOut(); check("logging out leaves the admin area", store.screen == .login)
         finish(checks)
@@ -164,7 +166,7 @@ m.tab = .accounts; m.paths[.accounts] = [Route(id: "sisko-hair", section: s)]; a
         }
         check("same email copied to business email", store.form.email == "jane@example.com")
         store.builderStep = nil; await snap("06-website-ready", wait: 2)
-        check("all done shows Ready to send", store.stage == .allDone)
+        check("all done, not sent: still Add your info", store.allDone && store.stage == .todo)
         check("strength adds up (\(store.strength))", store.strength == 15 + 10 + 10 + 5 + 5 + 5 + 5)
         check("points total 100", store.strengthItems.map(\.points).reduce(0, +) == 100)
         store.form.logo = "https://brightsite.app/img/brightsite-logo.png"; await snap("06-pop", wait: 0.62); await snap("06-popped", wait: 1); store.form.logo = ""; try? await Task.sleep(for: .seconds(1.2))
@@ -197,6 +199,16 @@ m.tab = .accounts; m.paths[.accounts] = [Route(id: "sisko-hair", section: s)]; a
         let empty = ServiceGroup(items: [ServiceItem()]); await swipeAway(CategorySheet(group: empty, original: ServiceGroup(id: empty.id), isNew: true) { kept.append($0) }); check("nothing typed adds nothing", kept.isEmpty)
         var lines: [[String]?] = []
         await swipeAway(ItemSheet(title: "Offer", labels: ["Offer", "Details"], prompts: ["", ""], values: ["Half price ", ""], original: ["", ""], isNew: true) { lines.append($0) }); check("swiping an offer or review away keeps it", lines == [["Half price", ""]])
+        // A pop-up left open while the app refreshes must still save to the same category.
+        let id = store.form.services[0].id; try? await store.save(); let before = store.fills
+        await store.refresh(); check("a refresh after saving redraws nothing", store.fills == before)
+        var web = row["raw"] as? JSON ?? [:]; web["address"] = "2 New Road"; row["raw"] = web
+        await store.refresh(); check("a change made on the website arrives", store.form.address == "2 New Road")
+        check("lists keep their identity", store.form.services[0].id == id)
+        down = true; store.form.address = "3 Typed Lane"; try? await store.save(); await store.refresh()
+        check("a failed save keeps what was typed", store.saveState == .failed && store.form.address == "3 Typed Lane")
+        down = false; await store.refresh(); check("and sends it once there's signal", store.saveState == .saved && (row["raw"] as? JSON)?["address"] as? String == "3 Typed Lane")
+        store.form.address = "4 Quick Street"; await store.finishSaving(); check("leaving the app straight after typing saves", (row["raw"] as? JSON)?["address"] as? String == "4 Quick Street")
         store.tab = .website; await snap("09-building")
         row["previewUrl"] = "https://brightsite.app"; await store.refresh(); check("preview shows Preview ready", store.stage == .ready); await snap("10-preview", wait: 5)
         check("Make live opens the account page", SiteStage.accountPage("https://a.b/v?t=1&r=x").absoluteString == "https://brightsite.app/account/callback.html#open=account&login=https%3A%2F%2Fa.b%2Fv%3Ft%3D1%26r%3Dx")

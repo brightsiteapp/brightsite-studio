@@ -13,7 +13,7 @@ struct BrightSiteApp: App {
                 #endif
                 .onChange(of: phase) { _, now in
                     if now == .active { Push.shared.clear(); Task { await Push.shared.check(); await store.refresh() } }
-                    if now == .background, store.saveState != .saving, store.screen == .home, store.needsSending { Task { try? await store.save() } }
+                    if now == .background { Task { await store.finishSaving() } }
                 }
         }
     }
