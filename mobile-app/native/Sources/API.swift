@@ -116,8 +116,14 @@ final class API {
         let old = session
         session = nil
         Keychain.clear()
+        let forget = Push.shared.signedOut()
         if let old {
-            Task { _ = try? await send("\(Self.supabase)/auth/v1/logout?scope=local", method: "POST", headers: ["apikey": Self.publicKey, "Authorization": "Bearer \(old.accessToken)"]) }
+            Task {
+                if let forget, let body = try? JSONSerialization.data(withJSONObject: forget) {
+                    _ = try? await send("\(Self.site)/admin-businesses", method: "POST", headers: ["Authorization": "Bearer \(old.accessToken)", "Content-Type": "application/json"], body: body)
+                }
+                _ = try? await send("\(Self.supabase)/auth/v1/logout?scope=local", method: "POST", headers: ["apikey": Self.publicKey, "Authorization": "Bearer \(old.accessToken)"])
+            }
         }
         onSignedOut()
     }

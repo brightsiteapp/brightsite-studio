@@ -23,6 +23,7 @@ enum Demo {
         let u = url.absoluteString
         let json = body.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? JSON ?? [:]
         calls.append("\(method) \(url.host() ?? "")\(url.path()) \(json["action"] as? String ?? "")")
+        if !json.isEmpty { bodies.append(json) }
         var out: Any = [:] as JSON
         if asAdmin { return try? JSONSerialization.data(withJSONObject: respondAdmin(method, u, json)) }
         if u.contains("/rpc/upsert_business") { row = json["p_data"] as? JSON ?? [:]; hasRow = true; out = ["id": json["p_id"] ?? "", "data": row] }
@@ -46,6 +47,8 @@ enum Demo {
         return try? JSONSerialization.data(withJSONObject: out)
     }
 
+    private static func told(_ kind: String) -> Int { bodies.filter { $0["kind"] as? String == kind }.count }
+
     private static func snap(_ name: String, wait: Double = 1.6) async {
         try? await Task.sleep(for: .seconds(wait))
         guard let folder, let w = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.windows.first }).first else { return }
@@ -54,7 +57,6 @@ enum Demo {
     }
 
     private static func respondAdmin(_ method: String, _ u: String, _ json: JSON) -> Any {
-        if !json.isEmpty { bodies.append(json) }
         if u.contains("/admin-businesses") {
             if method == "GET" { return clients }
             let i = clients.firstIndex { $0["id"] as? String == json["slug"] as? String }
@@ -120,6 +122,10 @@ m.tab = .accounts; m.paths[.accounts] = [Route(id: "sisko-hair", section: s)]; a
         check("both sides of the chat right way round", c.messages.map(\.mine) == [false, true])
         await m.load(); check("no longer waiting after a reply", m.waitingCount == 0)
         check("brief has their details", Client.brief(id: "sisko-hair", raw: kept).contains("Phone: 01482 111111"))
+        await m.open(.init(slug: "sisko-hair", tab: "messages", admin: true)); check("tapping an alert opens that customer's chat", m.tab == .accounts && m.paths[.accounts] == [Route(id: "sisko-hair", section: .messages)])
+        await snap("a8-from-alert"); check("no banner for the chat on screen", !Push.shared.show(.init(slug: "sisko-hair", tab: "messages", admin: true)) && Push.shared.show(.init(slug: "oak-joinery", tab: "messages", admin: true)))
+        m.paths[.accounts] = []; try? await Task.sleep(for: .seconds(0.8))
+        await m.open(.init(slug: "gone", tab: "website", admin: true)); check("an alert for a deleted customer opens the list", m.paths[.accounts] == [])
         c.deleted = true; bodies = []; c.form.phone = "x"; try? await c.save(); check("nothing saved to a deleted account", bodies.isEmpty)
         store.api.signOut(); check("logging out leaves the admin area", store.screen == .login)
         finish(checks)
@@ -162,11 +168,15 @@ m.tab = .accounts; m.paths[.accounts] = [Route(id: "sisko-hair", section: s)]; a
         check("hours saved like the website", (saved["hours"] as? [String])?.first == "Monday: 9:00am–6:00pm" && (saved["hours"] as? [String])?.last == "Sunday: Closed")
         check("clock both ways", Clock.text(Clock.date("12:30pm")) == "12:30pm" && Clock.text(Clock.date("12:05am")) == "12:05am" && Clock.text(Clock.date("5:45pm")) == "5:45pm")
         check("form survives a reload", { var a = Form(raw: saved, accountEmail: ""); a.services = store.form.services; a.offers = store.form.offers; a.reviews = store.form.reviews; return a == store.form }())
+        check("no alert to Tom before details are sent", !calls.contains { $0.contains("notify-admin") && $0.contains("details") } && told("details") == 0 && told("signup") == 1)
         try? await store.sendToDesigner(); await snap("07-sent", wait: 0.7)
         check("sending moves to Being built", store.stage == .building && saved["sentToDesigner"] == nil && (row["raw"] as? JSON)?["sentToDesigner"] as? Bool == true)
         check("welcome email asked for", calls.contains { $0.contains("send-welcome") })
         _ = await store.send("Could the logo be a bit bigger please?"); await snap("08-messages", wait: 3.5)
         check("message sent once", store.messages.filter(\.mine).count == 1 && !store.messages.contains(where: \.pending))
+        try? await store.save(); try? await Task.sleep(for: .seconds(0.3)); check("saving with no change tells nobody", told("details") == 0)
+        store.form.phone = "01482 222222"; try? await store.save(); try? await Task.sleep(for: .seconds(0.3)); check("a change after sending tells Tom", told("details") == 1)
+        Push.shared.tap = Push.read(["slug": "sisko-hair", "tab": "account"]); try? await Task.sleep(for: .seconds(0.8)); check("tapping an alert opens its tab", store.tab == .account && Push.shared.tap == nil)
         store.tab = .website; await snap("09-building")
         row["previewUrl"] = "https://brightsite.app"; await store.refresh(); check("preview shows Preview ready", store.stage == .ready); await snap("10-preview", wait: 5)
         check("Make live opens the account page", SiteStage.accountPage("https://a.b/v?t=1&r=x").absoluteString == "https://brightsite.app/account/callback.html#open=account&login=https%3A%2F%2Fa.b%2Fv%3Ft%3D1%26r%3Dx")

@@ -19,8 +19,15 @@ struct HomeView: View {
         .onChange(of: store.sentCelebration) { _, on in
             guard on else { return }
             store.sentCelebration = false; party = true
-            Task { try? await Task.sleep(for: .seconds(3)); party = false }
+            Task { try? await Task.sleep(for: .seconds(3)); party = false; await Push.shared.ask() } // they've just sent their details, so they know what they'd hear about
         }
+        .task { if !store.needsSending { await Push.shared.ask() } }
+        .onChange(of: Push.shared.tap, initial: true) { _, t in
+            guard let t else { return }
+            Push.shared.tap = nil
+            Task { await store.open(t) }
+        }
+        .onChange(of: Push.shared.arrived) { Task { await store.refresh() } }
         // New messages and a finished preview show up without reopening the app.
         .task {
             while !Task.isCancelled {

@@ -1,4 +1,4 @@
-import { notifyAdmins } from './_lib/push.js';
+import { notifyAdmins, notifyBusiness } from './_lib/push.js';
 import { emailAdminInfoSent } from './_lib/email.js';
 import { supabaseAdmin } from './_lib/supabase-admin.js';
 const SUPABASE_URL = 'https://vlisyfshmxdsjuybirxe.supabase.co';
@@ -68,7 +68,10 @@ export default async function handler(request, response) {
 
   const bizName = existingData.raw?.name || existingData.name || slug;
   // Before the check below, so Tom still hears about it if they've already chatted.
-  if (isDesigner) await emailAdminInfoSent(slug, bizName, fullName || existingData.fullName || '', user.email);
+  if (isDesigner) await Promise.all([
+    emailAdminInfoSent(slug, bizName, fullName || existingData.fullName || '', user.email),
+    notifyAdmins(`🆕 ${bizName} sent their info`, `${fullName || firstName} is ready for you to build their website.`, slug),
+  ]);
 
   // Check if welcome already sent (idempotency) — using user's token, RLS allows reading own messages
   const existCheck = await fetch(
@@ -89,7 +92,6 @@ export default async function handler(request, response) {
   }
 
   // Save push token alongside existing data using user's token
-  const resolvedPushToken = pushToken || existingData.pushToken;
   if (pushToken && pushToken !== existingData.pushToken) {
     await fetch(`${SUPABASE_URL}/rest/v1/businesses?id=eq.${encodeURIComponent(slug)}`, {
       method: 'PATCH',
@@ -98,22 +100,10 @@ export default async function handler(request, response) {
     }).catch(() => {});
   }
 
-  // Send push notification via Expo — no secret needed
-  if (resolvedPushToken) {
-    await fetch('https://exp.host/--/api/v2/push/send', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'Accept-Encoding': 'gzip, deflate' },
-      body: JSON.stringify({
-        to: resolvedPushToken,
-        title: 'Welcome to BrightSite! 👋',
-        body: `Hey ${firstName}, Tom has sent you a message. Tap to read it.`,
-        sound: 'default',
-        data: { screen: 'messages' },
-      }),
-    }).catch(() => {});
-  }
-
-  await notifyAdmins(isDesigner ? `🆕 ${bizName} sent their info` : `🆕 New client: ${bizName}`, isDesigner ? `${fullName || firstName} is ready for you to build their website.` : `${fullName || firstName} signed up.`, slug);
+  await Promise.all([
+    notifyBusiness(slug, { title: 'Welcome to BrightSite! 👋', body: `Hey ${firstName}, Tom has sent you a message. Tap to read it.`, tab: 'messages' }),
+    isDesigner ? null : notifyAdmins(`🆕 New client: ${bizName}`, `${fullName || firstName} signed up.`, slug),
+  ]);
 
   return response.status(200).json({ ok: true });
 }

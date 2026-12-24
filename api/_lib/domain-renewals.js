@@ -2,6 +2,7 @@ import Stripe from 'stripe';
 import { supabaseAdmin } from './supabase-admin.js';
 import { getLiveDomainQuote } from './domain-pricing.js';
 import { alertAdmin } from './email.js';
+import { notifyBusiness, notifyAdmins } from './push.js';
 import { runFollowups } from './followups.js';
 import { connectDomainToSite, setSiteLive, connectAnyDomain } from './activate.js';
 
@@ -16,6 +17,11 @@ const CF = `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLA
 const cfHeaders = () => ({ Authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}`, 'Content-Type': 'application/json' });
 const LIVE_STATUSES = ['active', 'trialing', 'past_due'];
 const RENEWAL_WINDOW_DAYS = 30;
+
+const domainConnected = (slug, domain, live) => Promise.all([
+  notifyBusiness(slug, { title: 'Your domain is connected ✓', body: live ? `Your website is now on ${domain}.` : `${domain} is ready for when your website goes live.` }),
+  notifyAdmins(`🌐 ${domain} is connected`, `For ${slug}.`, slug, 'account'),
+]);
 
 async function cloudflareDomain(domain) {
   for (const path of [`domains/${domain}`, `registrations/${domain}`]) {
@@ -105,6 +111,7 @@ export async function runDomainRenewals(req, res) {
       if (result.connected) {
         Object.assign(data, { domainConnected: true, domainError: '', ...(result.liveUrl ? { liveUrl: result.liveUrl } : {}) });
         await supabase.from('businesses').update({ data }).eq('id', row.id);
+        await domainConnected(row.id, domain, data.published);
       }
     } catch (err) {
       entry.error = err.message;
@@ -124,6 +131,7 @@ export async function runDomainRenewals(req, res) {
           if (result.error) throw new Error(result.error);
           Object.assign(data, { domainConnected: true, domainError: '', liveUrl: result.url });
           await supabase.from('businesses').update({ data }).eq('id', row.id);
+          await domainConnected(row.id, domain, true);
         }
       }
       const cf = await cloudflareDomain(domain);

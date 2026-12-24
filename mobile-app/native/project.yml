@@ -18,6 +18,8 @@ targets:
       base:
         # Dev id, so it installs next to the current app. Use app.brightsite.mobile for the App Store.
         PRODUCT_BUNDLE_IDENTIFIER: app.brightsite.native
+        # Notifications need an Apple profile that allows them. Build with PUSH_ENTITLEMENTS=Push.entitlements once there is one.
+        CODE_SIGN_ENTITLEMENTS: $(PUSH_ENTITLEMENTS)
         TARGETED_DEVICE_FAMILY: "1"
         SUPPORTS_MACCATALYST: YES # only used to check the screens on a Mac
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

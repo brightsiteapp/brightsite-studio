@@ -1,7 +1,7 @@
 import { supabaseAdmin } from './_lib/supabase-admin.js';
 import { connectAnyDomain, normaliseDomain, setSiteLive } from './_lib/activate.js';
 import Stripe from 'stripe';
-import { notifyBusiness, notifyAdmins } from './_lib/push.js';
+import { notifyBusiness, notifyAdmins, registerPhone, forgetPhone, firstInAWhile } from './_lib/push.js';
 import { emailCustomer, emailCustomerReply, emailAdminMessage, CUSTOMER_EMAILS } from './_lib/email.js';
 import { updateAddons } from './_lib/addon-subscriptions.js';
 const ACCOUNTS_SUPABASE_URL = 'https://vlisyfshmxdsjuybirxe.supabase.co';
@@ -50,8 +50,9 @@ export default async function handler(request, response) {
     if (body.action === 'web-login-link') return webLoginLink(request, response);
     if (body.action === 'list-logins' || body.action === 'delete-logins') return manageLogins(request, response, body);
     if (body.action === 'notify-admin') return notifyAdminFromCustomer(request, response, body);
+    if (body.action === 'register-phone' || body.action === 'forget-phone') return phone(request, response, body);
     if (body.action === 'my-subscription') return mySubscription(request, response, body);
-    if (['account-info', 'update-login', 'send-reset', 'save-raw', 'cancel-plan', 'register-admin-push', 'push-customer', 'email-customer'].includes(body.action)) return adminAction(request, response, body);
+    if (['account-info', 'update-login', 'send-reset', 'save-raw', 'cancel-plan', 'register-admin-push', 'push-customer', 'notify-customer', 'email-customer'].includes(body.action)) return adminAction(request, response, body);
     return connectDomain(request, response);
   }
   if (request.method !== 'GET') {
@@ -134,6 +135,7 @@ async function connectDomain(request, response) {
     ...(result.liveUrl ? { liveUrl: result.liveUrl } : {}),
   });
   await supabase.from('businesses').update({ data }).eq('id', slug);
+  if (result.connected) await notifyBusiness(slug, { title: 'Your domain is connected ✓', body: data.published ? `Your website is now on ${domain}.` : `${domain} is ready for when your website goes live.` });
   return json(response, 200, result);
 }
 
@@ -216,11 +218,12 @@ async function deleteMyAccount(request, response) {
   if (!user?.id) return json(response, 401, { error: 'Authentication required' });
   if (ADMIN_EMAILS.has(String(user.email || '').trim().toLowerCase())) return json(response, 403, { error: 'Admin accounts can\'t be deleted here' });
   const supabase = supabaseAdmin();
-  const { data: rows, error } = await supabase.from('businesses').select('id,data').eq('user_id', user.id);
+  const { data: rows, error } = await supabase.from('businesses').select('id,name,data').eq('user_id', user.id);
   if (error) return json(response, 502, { error: error.message });
   for (const row of rows || []) {
     const result = await purgeBusiness(supabase, row.id, row.data || {});
     if (result.error) return json(response, 502, { error: result.error });
+    await notifyAdmins(`👋 ${row.name || row.id} deleted their account`, 'Their website, messages and plan have been removed.');
   }
   const { error: userErr } = await supabase.auth.admin.deleteUser(user.id);
   if (userErr) return json(response, 502, { error: 'Your website was removed but your login could not be deleted: ' + userErr.message });
@@ -268,6 +271,32 @@ async function manageLogins(request, response, body) {
   for (const id of requested) if (!orphans.some(u => u.id === id)) skipped.push(id + ': still owns a business or is an admin');
   return json(response, 200, { removed, skipped });
 }
+
+// The iPhone app tells us which phone someone is signed in on, and when they log out.
+async function phone(request, response, body) {
+  const token = bearerToken(request);
+  if (!token) return json(response, 401, { error: 'Authentication required' });
+  const user = await currentUser(ACCOUNTS_SUPABASE_URL, ACCOUNTS_SUPABASE_ANON_KEY, token).catch(() => null);
+  if (!user?.id) return json(response, 401, { error: 'Authentication required' });
+  const device = String(body.token || '').toLowerCase();
+  const result = body.action === 'forget-phone' ? await forgetPhone(user, device) : await registerPhone(user, device, String(body.app || ''));
+  return json(response, result.error ? 400 : 200, result);
+}
+
+// Did an edit really change anything? Empty, missing and "off" all count as the same.
+function sameValue(a, b) {
+  const tidy = v => {
+    if (Array.isArray(v)) return v.length ? v.map(tidy) : null;
+    if (v && typeof v === 'object') {
+      const o = Object.fromEntries(Object.keys(v).sort().map(k => [k, tidy(v[k])]).filter(([, x]) => x !== null));
+      return Object.keys(o).length ? o : null;
+    }
+    return v === undefined || v === '' || v === false ? null : v;
+  };
+  return JSON.stringify(tidy(a)) === JSON.stringify(tidy(b));
+}
+const EDITED = { title: 'Your website details were updated', body: 'Tom made a change for you. Tap to see it.' };
+const NOT_DETAILS = new Set(['sectionDoneClicked', 'draft', 'draftIndex', 'sentToDesigner', 'buildChoice', 'autoStarted', 'namePlaceholder', 'chosenPlan', 'chosenAnnual']);
 
 // ---- Admin client workspace actions ----
 async function requireAdminUser(request) {
@@ -341,6 +370,8 @@ async function adminAction(request, response, body) {
     if (typeof raw.name === 'string' && raw.name.trim()) nextData.name = raw.name;
     const { error: upErr } = await supabase.from('businesses').update({ data: nextData, ...(nextData.name ? { name: nextData.name } : {}) }).eq('id', slug);
     if (upErr) return json(response, 502, { error: upErr.message });
+    const changed = Object.keys(incoming).some(k => !NOT_DETAILS.has(k) && !sameValue(incoming[k], data.raw?.[k]));
+    if (changed && await firstInAWhile(row.user_id, 'edited')) await notifyBusiness(slug, EDITED);
     return json(response, 200, { ok: true, data: nextData });
   }
 
@@ -365,9 +396,23 @@ async function adminAction(request, response, body) {
   if (body.action === 'push-customer') {
     const text = String(body.text || '').slice(0, 140);
     await Promise.all([
-      notifyBusiness(slug, { title: 'New message from Tom', body: text || 'Tap to read it.' }),
+      notifyBusiness(slug, { title: 'New message from Tom', body: text || 'Tap to read it.', tab: 'messages' }),
       emailCustomerReply(supabase, slug, row.user_id, String(body.text || '').slice(0, 2000)),
     ]);
+    return json(response, 200, { ok: true });
+  }
+
+  // After an upload or an edit in the admin area. The chat message is posted there, so this is only the alert.
+  if (body.action === 'notify-customer') {
+    const note = {
+      preview: { title: 'Your website preview is ready 🎉', body: 'Tap to take a look.' },
+      updated: { title: 'Your website was updated', body: 'Tap to see the changes.' },
+      edited: EDITED,
+      live: { title: 'Your website is live! 🎉', body: data.liveUrl ? `See it at ${String(data.liveUrl).replace(/^https?:\/\//, '')}` : 'It’s ready to share.' },
+    }[String(body.kind)];
+    if (!note) return json(response, 400, { error: 'Unknown notification' });
+    if (note === EDITED && !(await firstInAWhile(row.user_id, 'edited'))) return json(response, 200, { ok: true });
+    await notifyBusiness(slug, note);
     return json(response, 200, { ok: true });
   }
 
@@ -415,9 +460,17 @@ async function notifyAdminFromCustomer(request, response, body) {
   if (!row || row.user_id !== user.id) return json(response, 403, { error: 'Forbidden' });
   const name = row.name || row.data?.raw?.name || slug;
   const text = String(body.text || '').slice(0, 140);
-  if (body.kind === 'message') await Promise.all([notifyAdmins(`💬 ${name}`, text || 'Sent you a message', slug), emailAdminMessage(slug, name, String(body.text || '').slice(0, 2000))]);
-  else if (body.kind === 'offline') await notifyAdmins(`${name} went offline`, 'They took their website offline.', slug);
-  else if (body.kind === 'online') await notifyAdmins(`${name} is back online`, 'They put their website back online.', slug);
+  // Switched on the web: tell their phone too. In the app they're already looking at it.
+  const own = body.from === 'app' ? () => {} : note => notifyBusiness(slug, note);
+  if (body.kind === 'message') await Promise.all([notifyAdmins(`💬 ${name}`, text || 'Sent you a message', slug, 'messages'), emailAdminMessage(slug, name, String(body.text || '').slice(0, 2000))]);
+  else if (body.kind === 'offline') await Promise.all([notifyAdmins(`${name} went offline`, 'They took their website offline.', slug), own({ title: 'Your website is offline', body: 'You took it offline. Tap Make Live whenever you want it back.' })]);
+  else if (body.kind === 'online') await Promise.all([notifyAdmins(`${name} is online`, 'They put their website live.', slug), own({ title: 'Your website is live! 🎉', body: 'It’s online and ready to share.' })]);
+  else if (body.kind === 'signup') { if (await firstInAWhile(user.id, 'signup', 60 * 24 * 365)) await notifyAdmins(`🆕 New sign-up: ${name}`, 'They’re filling in their details now.', slug); }
+  else if (body.kind === 'details') {
+    // Before they've sent their details they're still filling them in, which isn't news.
+    const raw = row.data?.raw || {};
+    if ((raw.sentToDesigner === true || raw.draft === false) && await firstInAWhile(user.id, 'details')) await notifyAdmins(`✏️ ${name} changed their details`, 'Tap to see what they have now.', slug);
+  }
   else return json(response, 400, { error: 'Unknown notification' });
   return json(response, 200, { ok: true });
 }

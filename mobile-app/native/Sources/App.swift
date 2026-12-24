@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct BrightSiteApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var store = Store()
     @Environment(\.scenePhase) private var phase
     var body: some Scene {
@@ -11,7 +12,7 @@ struct BrightSiteApp: App {
                 .task { await Demo.run(store) }
                 #endif
                 .onChange(of: phase) { _, now in
-                    if now == .active { Task { await store.refresh() } }
+                    if now == .active { Push.shared.clear(); Task { await Push.shared.check(); await store.refresh() } }
                     if now == .background, store.saveState != .saving, store.screen == .home, store.needsSending { Task { try? await store.save() } }
                 }
         }

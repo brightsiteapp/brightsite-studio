@@ -21,6 +21,7 @@ struct AccountTab: View {
                     info("Web address", store.record["customDomain"] as? String ?? store.liveURL?.host() ?? "Not set up yet", "globe"); Divider()
                     info("Login email", store.email, "envelope.fill")
                 }.card(16)
+                NotificationsRow(detail: "Hear when your website is ready or Tom replies").card(16)
                 VStack(alignment: .leading, spacing: 0) {
                     row("Open web dashboard", "safari.fill") { dashboard() }; Divider()
                     row("Change password", "lock.fill") { password = ""; askPassword = true }

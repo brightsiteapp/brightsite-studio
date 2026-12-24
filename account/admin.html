@@ -695,21 +695,9 @@ function sendBusinessMessage(businessId, body) {
   }).catch(function(err) { console.warn('[messages] notification failed', err); });
 }
 
-function sendPushNotification(pushToken, title, body) {
-  if (!pushToken) return;
-  fetch('https://exp.host/--/api/v2/push/send', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'Accept-Encoding': 'gzip, deflate' },
-    body: JSON.stringify({ to: pushToken, title: title, body: body, sound: 'default' })
-  }).catch(function(err) { console.warn('[push] notification failed', err); });
-}
-
-// Looks up the customer's phone and pushes to it (no-op if they've never used the app).
-function pushToBusiness(slug, title, body) {
-  return fetch(SUPABASE_URL + '/rest/v1/businesses?select=data&id=eq.' + encodeURIComponent(slug), { headers: authHeaders() })
-    .then(function(r) { return r.json(); })
-    .then(function(rows) { var d = rows && rows[0] && rows[0].data; sendPushNotification(d && d.pushToken, title, body); })
-    .catch(function(err) { console.warn('[push] lookup failed', err); });
+// Alerts the customer's phone (nothing happens if they don't use the app).
+function pushToBusiness(slug, kind) {
+  return adminApi({ action: 'notify-customer', slug: slug, kind: kind }).catch(function(err) { console.warn('[push]', err); });
 }
 
 function loadBusinesses() {
@@ -1092,12 +1080,7 @@ function patchBusinessAfterUpload(demoUrl, failed, btn, status, progressWrap) {
       sendBusinessMessage(uploadTargetSlug, result.notification);
       adminApi({ action: 'email-customer', slug: uploadTargetSlug, kind: /website is live/.test(result.notification) ? 'live' : /updated your preview/.test(result.notification) ? 'updated' : 'preview' })
         .then(function(j) { if (!j.sent) console.warn('[email] customer not emailed'); }).catch(function(err) { console.warn('[email]', err); });
-      // "website is live" already has its own push; otherwise tell them the preview is ready or updated
-      if (!/website is live/.test(result.notification)) {
-        pushToBusiness(uploadTargetSlug, /updated your preview/.test(result.notification) ? 'Preview updated' : 'Your website preview is ready 🎉', /updated your preview/.test(result.notification) ? 'Take another look at your updated website.' : 'Open BrightSite to see your new website.');
-      } else {
-        pushToBusiness(uploadTargetSlug, 'Your website is live! 🎉', result.notification.replace('🎉 ', ''));
-      }
+      pushToBusiness(uploadTargetSlug, /website is live/.test(result.notification) ? 'live' : /updated your preview/.test(result.notification) ? 'updated' : 'preview');
       var msg = failed.length ? 'Uploaded — ' + failed.length + ' file(s) failed: ' + failed.join(', ') : 'Uploaded successfully!';
       status.textContent = msg; status.className = failed.length ? 'modal-status err' : 'modal-status ok';
       setTimeout(function() { document.getElementById('uploadModal').classList.add('hidden'); loadBusinesses(); }, 1800);

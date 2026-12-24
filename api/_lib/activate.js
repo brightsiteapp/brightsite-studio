@@ -1,3 +1,4 @@
+import { notifyBusiness } from './push.js';
 import { supabaseAdmin } from './supabase-admin.js';
 import { emailCustomer, CUSTOMER_EMAILS } from './email.js';
 
@@ -147,27 +148,17 @@ export async function markBusinessLive(slug, domain, publishOnPayment) {
   if (publishOnPayment && published && !previous.published) {
     const businessName = row?.name || previous?.raw?.name || '';
     await emailCustomer(supabase, row?.user_id, { ...CUSTOMER_EMAILS.live(businessName, liveUrl), key: `live-${slug}-${new Date().toISOString().slice(0, 10)}` });
-    await notifyClientLive(supabase, slug, previous.pushToken, businessName, liveUrl);
+    await notifyClientLive(slug, businessName, liveUrl);
   }
 }
 
-async function notifyClientLive(supabase, slug, pushToken, businessName, siteUrl) {
-  const message = `🎉 Your website is live${siteUrl ? ` at ${siteUrl}` : ''}! Share it with everyone.`;
-  // Supabase returns errors rather than throwing, and its query has no .catch()
-  const { error } = await supabase.from('messages').insert({ business_id: slug, sender: 'admin', body: message });
-  if (error) console.error('Live message not saved:', error.message);
-  if (!pushToken) return;
-  await fetch('https://exp.host/--/api/v2/push/send', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'Accept-Encoding': 'gzip, deflate' },
-    body: JSON.stringify({
-      to: pushToken,
-      title: businessName ? `${businessName} is live! 🎉` : 'Your website is live! 🎉',
-      body: siteUrl ? `Tap to open ${siteUrl}` : 'Your website is now live and ready to share.',
-      sound: 'default',
-      data: { screen: 'dashboard' },
-    }),
-  }).catch(() => {});
+async function notifyClientLive(slug, businessName, siteUrl) {
+  await notifyBusiness(slug, {
+    title: businessName ? `${businessName} is live! 🎉` : 'Your website is live! 🎉',
+    body: siteUrl ? `See it at ${siteUrl.replace(/^https?:\/\//, '')}` : 'Your website is now live and ready to share.',
+    message: `🎉 Your website is live${siteUrl ? ` at ${siteUrl}` : ''}! Share it with everyone.`,
+    tab: 'website',
+  });
 }
 
 

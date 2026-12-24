@@ -1647,7 +1647,6 @@
             business.data = Object.assign({}, business.data || {}, { manuallyOffline: true, published: false });
             isLive = false;
             notifyAdmin({ kind: 'offline' });
-            pushToOwnPhone('Your website is offline', 'You took it offline. Tap Make Live whenever you want it back.');
             return saveBusiness();
           }).then(function() { renderWebsiteStatus(); updateWebsiteAppHeader(); }).catch(function(err) { alert(err.message); });
         };
@@ -1850,20 +1849,24 @@
       body: JSON.stringify(Object.assign({ action: 'notify-admin', slug: slug }, payload)) }).catch(function() {});
   }
 
-  // Lets the customer's phone know when they switch their site on or off here (if they use the app).
-  function pushToOwnPhone(title, body) {
-    var token = business && business.data && business.data.pushToken;
-    if (!token) return;
-    fetch('https://exp.host/--/api/v2/push/send', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify({ to: token, title: title, body: body, sound: 'default' }) }).catch(function() {});
+  // Tom hears when details change after they were sent, and the customer hears when Tom changes them. The server ignores repeats while someone is still typing.
+  var detailsToldAt = 0;
+  function detailsChanged() {
+    if ((!isAdminView && needsSending()) || Date.now() - detailsToldAt < 600000) return;
+    detailsToldAt = Date.now();
+    if (isAdminView) {
+      fetch('https://api.brightsite.app/api/admin-businesses', { method: 'POST', headers: { 'Authorization': 'Bearer ' + adminSession.access_token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'notify-customer', slug: slug, kind: 'edited' }) }).catch(function() {});
+      return;
+    }
+    notifyAdmin({ kind: 'details' });
   }
 
   function goLive() {
     return workerPublish(true).then(function(res) {
-      var wasOffline = !!(business.data && business.data.manuallyOffline);
       business.data = Object.assign({}, business.data || {}, { liveUrl: res.url });
       isLive = true;
       notifyAdmin({ kind: 'online' });
-      pushToOwnPhone(wasOffline ? 'Your website is back online' : 'Your website is live! 🎉', res.url ? 'It\u2019s live at ' + String(res.url).replace(/^https?:\/\//, '') : 'It\u2019s live.');
       return saveBusiness({ publish: true });
     });
   }
@@ -3640,6 +3643,7 @@
     }).then(function(res) {
       if (!res.ok) throw new Error('Save failed (' + res.status + ')');
       showSaveError(false);
+      detailsChanged();
       autoSaveInFlight = false;
       if (autoSaveQueued) { autoSaveQueued = false; runAutoSave(); }
     }).catch(function(err) {
@@ -3857,6 +3861,7 @@
         slug = chosenSlug;
         var fd = new FormData(); fd.append('Stage', 'new_signup'); fd.append('Business', name); fd.append('Email', session.email || ''); fd.append('Slug', chosenSlug); fd.append('Type', pendingType);
         fetch('https://brightsite-notify-lead.notify-lead-worker.workers.dev/', { method: 'POST', body: fd, keepalive: true }).catch(function(){});
+        notifyAdmin({ kind: 'signup' });
         if (business) renderDashboard();
       })
       .catch(function(err) {

@@ -73,6 +73,17 @@ final class AdminModel {
     var loaded = false
     var note = ""
 
+    /// Opens the customer a tapped notification was about.
+    func open(_ tap: Push.Tap) async {
+        guard tap.admin else { return }
+        if client(tap.slug) == nil { await load() }
+        paths[.accounts] = []
+        tab = .accounts
+        guard client(tap.slug) != nil else { return } // they've since been deleted
+        try? await Task.sleep(for: .seconds(0.4)) // let the last customer's screen close first
+        paths[.accounts] = [Route(id: tap.slug, section: tap.tab == "messages" ? .messages : tap.tab == "account" ? .account : .website)]
+    }
+
     func client(_ id: String) -> Client? { clients.first { $0.id == id } }
     func waiting(_ id: String) -> Bool { last[id]?.fromCustomer ?? false }
     var waitingCount: Int { clients.filter { waiting($0.id) }.count }
@@ -115,6 +126,13 @@ struct AdminView: View {
             guard phase != .background else { return }
             while !Task.isCancelled { await model.load(); try? await Task.sleep(for: .seconds(20)) }
         }
+        .task { await Push.shared.ask() }
+        .onChange(of: Push.shared.tap, initial: true) { _, t in
+            guard let t else { return }
+            Push.shared.tap = nil
+            Task { await model.open(t) }
+        }
+        .onChange(of: Push.shared.arrived) { Task { await model.load() } }
         #if DEBUG
         .onAppear { Demo.admin = model }
         #endif
@@ -271,6 +289,7 @@ struct ActivityTab: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 AdminTitle(title: "Activity")
+                if Push.shared.status == .off || Push.shared.status == .blocked { NotificationsRow(detail: "New clients, messages and payments").card(16) }
                 AdminNote(empty: "Nothing yet", isEmpty: model.clients.isEmpty)
                 ForEach(model.clients.prefix(40)) { c in
                     NavigationLink(value: Route(id: c.id)) {

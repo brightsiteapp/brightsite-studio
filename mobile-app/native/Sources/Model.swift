@@ -369,7 +369,8 @@ final class Store {
             if isClient { try await saveAsAdmin(); return }
             withAnimation(.snappy) { saveState = .saving }
             var latest = (try await api.loadBusiness())?.data ?? record
-            var raw = latest["raw"] as? JSON ?? [:]
+            let before = latest["raw"] as? JSON ?? [:]
+            var raw = before
             form.write(into: &raw)
             raw["sectionDoneClicked"] = Dictionary(uniqueKeysWithValues: Step.allCases.map { ($0.rawValue, done.contains($0)) })
             change(&raw)
@@ -377,6 +378,7 @@ final class Store {
             if live { latest["needsPublish"] = true }
             let name = raw["name"] as? String ?? latest["name"] as? String ?? ""
             record = try await api.saveBusiness(id: slug, name: name, record: latest)
+            tellTom(before: before)
         }
         writing = task
         do {
@@ -386,6 +388,24 @@ final class Store {
             withAnimation(.snappy) { saveState = .failed }
             throw error
         }
+    }
+
+    /// Tom hears when details change after they were sent. The server ignores repeats while someone is still editing.
+    private func tellTom(before: JSON) {
+        guard before["sentToDesigner"] as? Bool == true || before["draft"] as? Bool == false else { return }
+        var a = JSON(), b = JSON()
+        Form(raw: before, accountEmail: email).write(into: &a); form.write(into: &b)
+        guard !(a as NSDictionary).isEqual(to: b) else { return }
+        let slug = slug
+        Task { _ = try? await api.admin(["action": "notify-admin", "kind": "details", "slug": slug]) }
+    }
+
+    /// Opens what a tapped notification was about.
+    func open(_ tap: Push.Tap) async {
+        guard screen == .home, !tap.admin else { return }
+        builderStep = nil
+        withAnimation(.bouncy) { tab = tap.tab == "messages" ? .messages : tap.tab == "account" ? .account : .website }
+        await refresh()
     }
 
     func createBusiness(name: String) async throws {
@@ -401,6 +421,7 @@ final class Store {
                 slug = id
                 hydrate(new)
                 api.notifySignup(name: name, email: email, slug: id)
+                Task { _ = try? await api.admin(["action": "notify-admin", "kind": "signup", "slug": id]) }
                 go(.choose)
                 return
             } catch let e as APIError where e.message.localizedCaseInsensitiveContains("another account") { continue }
@@ -440,7 +461,7 @@ final class Store {
         if on, let u = res?["url"] as? String { latest["liveUrl"] = u }
         record = try await api.saveBusiness(id: slug, name: form.name, record: latest)
         withAnimation(.bouncy) { live = on }
-        _ = try? await api.admin(["action": "notify-admin", "kind": on ? "online" : "offline", "slug": slug])
+        _ = try? await api.admin(["action": "notify-admin", "kind": on ? "online" : "offline", "slug": slug, "from": "app"])
     }
 
     /// Shrinks the photo before sending it: phone photos are far bigger than a website needs.

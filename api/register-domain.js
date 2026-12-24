@@ -57,7 +57,7 @@ export default async function handler(req, res) {
       if (domain) await ensureRegistered(domain);
       await markDomainBought(slug, domain);
       await notifyAdmins(`🌐 ${slug} bought a domain`, `${domain} (no plan yet).`, slug);
-      await notifyBusiness(slug, { title: 'Domain bought ✓', body: `${domain} is yours. It connects when your website goes live.` });
+      await notifyBusiness(slug, { title: 'Domain bought ✓', body: `${domain} is yours. It connects when your website goes live.`, tab: 'account' });
       return res.status(200).json({ received: true, domain });
     }
 
@@ -133,6 +133,7 @@ async function handleBilling(event, stripe) {
       title: 'Payment failed',
       body: 'We couldn’t take your BrightSite payment. Update your card to keep your website online.',
       message: '⚠️ Your latest payment didn’t go through. Please update your card from the Account tab so your website stays online. We’ll try again automatically.',
+      tab: 'account',
     });
   } else if (event.type === 'invoice.paid') {
     if (!data.paymentFailed) return; // only after a failure, not every renewal
@@ -142,6 +143,7 @@ async function handleBilling(event, stripe) {
       title: 'Payment sorted ✓',
       body: 'Thanks! Your payment went through and your website stays online.',
       message: '✅ Thanks, your payment went through. Your website stays online.',
+      tab: 'account',
     });
   } else if (event.type === 'customer.subscription.deleted') {
     // An add-on subscription ending isn't the hosting plan; leave the site alone.
@@ -153,7 +155,7 @@ async function handleBilling(event, stripe) {
     await supabase.from('businesses').update({ data: { ...data, published: false, planActive: false, paymentFailed: false } }).eq('id', slug);
     await notifyBusiness(slug, {
       title: 'Your website is offline',
-      body: 'Your BrightSite plan has ended, so your website is now offline. Choose a plan to bring it back.',
+      body: 'Your BrightSite plan has ended, so your website is now offline.',
       message: 'Your plan has ended, so your website is now offline. Tap Make Live and choose a plan whenever you want it back online.',
     });
   }
