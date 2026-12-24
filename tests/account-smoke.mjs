@@ -11,8 +11,8 @@ const jwt = (secs) => 'h.' + Buffer.from(JSON.stringify({ exp: Math.floor(Date.n
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 const browser = await chromium.launch();
 
-async function open(url, { session, api = () => null, country = 'GB', viewport } = {}) {
-  const context = await browser.newContext({ viewport: viewport || { width: 1280, height: 800 } });
+async function open(url, { session, api = () => null, country = 'GB', viewport, touch } = {}) {
+  const context = await browser.newContext({ viewport: viewport || { width: 1280, height: 800 }, hasTouch: !!touch });
   const page = await context.newPage();
   const calls = [], errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -29,6 +29,7 @@ async function open(url, { session, api = () => null, country = 'GB', viewport }
     calls.push(call);
     const r = api(call) || { json: [] };
     if (r.abort) return route.abort();
+    if (r.html) return route.fulfill({ contentType: 'text/html', body: r.html });
     return route.fulfill({ status: r.status || 200, headers: cors, contentType: 'application/json', body: JSON.stringify(r.json ?? []) });
   });
   await page.goto('https://brightsite.app' + url);
@@ -37,6 +38,13 @@ async function open(url, { session, api = () => null, country = 'GB', viewport }
 const user = { access_token: jwt(3600), refresh_token: 'r', user_id: 'u1', email: 'a@shop.com' };
 const row = (data = {}) => ({ id: 'shop', name: 'Shop', user_id: 'u1', data: { demoUrl: 'https://demo.test', raw: { name: 'Shop', sentToDesigner: true, draft: false }, ...data } });
 const isLoad = c => c.method === 'GET' && c.url.includes('/rest/v1/businesses');
+
+// A real finger drag, through the browser's own touch input.
+async function swipe(page, selector, dx, dy) {
+  const b = await page.locator(selector).first().boundingBox(), x = b.x + b.width / 2 - dx / 2, y = b.y + Math.min(b.height / 2, 300) - (dy < 0 ? dy / 2 : 0);
+  const cdp = await page.context().newCDPSession(page), send = (type, i) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x + dx * i / 6, y: y + dy * i / 6 }] });
+  await send('touchStart', 0); for (let i = 1; i <= 6; i++) { await send('touchMove', i); await page.waitForTimeout(16); } await send('touchEnd', 6); await cdp.detach();
+}
 
 const tests = {
   async 'normal dashboard loads without errors, desktop and phone'() {
@@ -221,6 +229,53 @@ const tests = {
     await t.page.getByText('Step 1 of 7').first().waitFor();
     assert.deepEqual(t.errors, []);
     await t.context.close();
+  },
+  async 'pop-ups keep what was typed when closed by accident, and Cancel throws it away'() {
+    for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+      const phone = viewport.width < 800, raw = { name: 'Shop', draft: true, buildChoice: 'x', serviceGroups: [{ name: 'Cuts', items: [['Trim', '£10', '']] }] };
+      const t = await open('/account/dashboard', { session: user, viewport, touch: phone, api: c => isLoad(c) ? { json: [row({ demoUrl: '', raw })] } : null });
+      const p = t.page, sheet = p.locator('#bsSheet'), boxes = p.locator('#bsSheetBody input'), list = p.locator('#svcGroups');
+      const away = async () => { if (phone) await swipe(p, '#bsSheet .bs-sheet-head', 0, 260); else await p.mouse.click(5, 5); await sheet.waitFor({ state: 'hidden' }); };
+      await p.locator('.sec-btn[data-section="prices"]').click();
+      await list.getByText('Cuts').click();
+      await boxes.nth(4).fill('Colour'); await boxes.nth(6).fill('£40'); await p.getByRole('button', { name: 'Add more' }).click(); await boxes.nth(9).fill('£5');
+      if (process.env.SHOT) { await p.waitForTimeout(300); await p.screenshot({ path: `${process.env.SHOT}/pop${viewport.width}.png` }); }
+      await away(); await list.getByText('3 services').waitFor();
+      await list.getByText('Cuts').click(); await boxes.nth(0).fill('Oops'); await p.locator('#bsSheetClose').click();
+      assert.equal(await list.getByText('Oops').count(), 0, 'Cancel');
+      await list.getByText('Add category').click(); await away(); assert.equal(await list.locator('.bs-row, button').count(), 2, 'nothing typed adds nothing');
+      await list.getByText('Add category').click(); await boxes.nth(1).fill('Beard'); await p.keyboard.press('Escape'); await list.getByText('Services', { exact: true }).waitFor();
+      assert.deepEqual(t.errors, []); await t.context.close();
+    }
+  },
+  async 'tapping the preview opens the website, and phones can swipe between tabs'() {
+    const worker = fs.readFileSync(path.join(root, 'workers/brightsite-upload/index.js'), 'utf8');
+    const script = new Function(worker.match(/const PREVIEW_SCRIPT = [\s\S]*?<\/script>`;/)[0] + 'return PREVIEW_SCRIPT')();
+    for (const phone of [true, false]) for (const hosted of [true, false]) {
+      const site = `<body style="margin:0"><a href="/other" style="display:block;height:3000px">My site</a>${hosted ? script : ''}</body>`;
+      const t = await open('/account/dashboard', { session: user, touch: phone, viewport: phone ? { width: 390, height: 844 } : undefined, api: c => isLoad(c) ? { json: [row()] } : c.url.startsWith('https://demo.test') ? { html: site } : null });
+      const p = t.page, at = id => p.waitForFunction(i => document.getElementById(i).getAttribute('aria-selected') === 'true', id);
+      await p.waitForFunction(() => document.getElementById('loadingScreen').hidden);
+      assert.equal(await p.getByText('Open', { exact: true }).filter({ visible: true }).count(), 0, 'no Open button');
+      if (phone) await p.locator('#mobileWebsiteTab').click();
+      const id = phone ? '#mobPreviewFrameMob' : '#deskPreviewFrame', box = await p.locator(id).boundingBox();
+      if (hosted) await p.waitForFunction(i => document.querySelector(i).nextElementSibling.classList.contains('through'), id);
+      if (phone) await p.waitForTimeout(500);
+      const mid = [box.x + box.width / 2, box.y + 120];
+      if (hosted && !phone) { await p.mouse.move(...mid); await p.mouse.wheel(0, 400); await p.waitForTimeout(300); const tops = await Promise.all(p.frames().filter(f => f.name() === 'bs-preview').map(f => f.evaluate(() => scrollY))); assert.ok(tops.some(y => y > 0), 'still scrolls'); }
+      const [tab] = await Promise.all([t.context.waitForEvent('page', { timeout: 5000 }), phone ? p.touchscreen.tap(...mid) : p.mouse.click(...mid)]);
+      assert.equal(new URL(tab.url()).pathname, '/', 'the website, not the link in it'); assert.equal(new URL(tab.url()).host, 'demo.test'); await tab.close();
+      if (phone) {
+        if (process.env.SHOT && hosted) await p.screenshot({ path: `${process.env.SHOT}/preview.png` });
+        await p.locator('#mobileMessagesTab').click(); await at('mobileMessagesTab');
+        await swipe(p, '#msgsPanel', -160, 5); await at('mobileAccountTab'); await swipe(p, '#accountPanel', -160, 5); await at('mobileAccountTab');
+        await swipe(p, '#accountPanel', 5, -160); await at('mobileAccountTab');
+        await swipe(p, '#accountPanel', 160, 5); await at('mobileMessagesTab'); await swipe(p, '#msgsPanel', 160, 5); await at('mobileWebsiteTab');
+        await p.waitForTimeout(600); const [pill, tabBox] = await Promise.all([p.locator('.tabs-pill').boundingBox(), p.locator('#mobileWebsiteTab').boundingBox()]);
+        assert.ok(Math.abs(pill.x - tabBox.x) < 2 && Math.abs(pill.width - tabBox.width) < 2, 'white pill sits on the tab');
+      }
+      assert.deepEqual(t.errors, []); await t.context.close();
+    }
   },
   async 'US checkout shows dollars'() {
     const t = await open('/checkout?plan=pro&slug=shop&billing=monthly&addon_booking=1', { country: 'US' });

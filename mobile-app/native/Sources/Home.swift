@@ -200,7 +200,7 @@ struct SiteStage: View {
     @ViewBuilder private func screen(_ s: CGSize, as width: CGFloat) -> some View {
         if let url = store.previewURL {
             WebPreview(url: url) { openURL(url) }.frame(width: width, height: width * s.height / s.width).scaleEffect(s.width / width, anchor: .topLeading).frame(width: s.width, height: s.height, alignment: .topLeading).background(.white).clipped()
-        } else { Building(client: store.isClient).frame(width: s.width, height: s.height) }
+        } else { Building().frame(width: s.width, height: s.height) }
     }
 
     private func toggle(_ on: Bool) {
@@ -223,19 +223,24 @@ struct SiteStage: View {
     }
 }
 
+/// Shown until a preview is uploaded. Matches the web dashboard: a white B fading in and out with a blue glow.
 struct Building: View {
-    let client: Bool
-    @State private var glow = false
     @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
-        VStack(spacing: 10) {
-            Image("LogoB").resizable().scaledToFit().frame(width: 62).shadow(color: .brand.opacity(glow ? 1 : 0.5), radius: glow ? 26 : 12).scaleEffect(glow ? 1.04 : 1).padding(.bottom, 12).accessibilityHidden(true)
-            Text(client ? "Building the preview" : "Building your preview").font(.bright(19, .heavy)).foregroundStyle(.white)
-            Text(client ? "Upload their website and it shows here." : "We’ll email you as soon as it’s ready to review.").font(.bright(14)).foregroundStyle(.white.opacity(0.7))
+        VStack(spacing: 0) {
+            TimelineView(.animation(paused: still)) { t in
+                let on = still ? 1 : (1 - cos(t.date.timeIntervalSinceReferenceDate / 2.8 * 2 * .pi)) / 2
+                Image("LogoB").resizable().scaledToFit().frame(width: 64, height: 70)
+                    .shadow(color: Color(hex: 0x7FB2FF), radius: 7).shadow(color: .brand, radius: 22)
+                    .scaleEffect(0.92 + 0.08 * on).opacity(0.35 + 0.65 * on)
+            }.frame(height: 70).padding(.bottom, 28).accessibilityHidden(true)
+            Text("Building your preview").font(.bright(18, .heavy)).foregroundStyle(.white).padding(.bottom, 6)
+            Text("We’ll email you as soon as it’s ready to review.").font(.bright(14)).foregroundStyle(.white.opacity(0.6)).frame(maxWidth: 240)
         }
-        .multilineTextAlignment(.center).minimumScaleFactor(0.7).padding(18).frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RadialGradient(colors: [Color(hex: 0x1F3A68), Color(hex: 0x141B22)], center: .center, startRadius: 10, endRadius: 330))
-        .onAppear { if !still { withAnimation(.easeInOut(duration: 1.8).repeatForever()) { glow = true } } }
+        .multilineTextAlignment(.center).padding(.horizontal, 24).padding(.vertical, 32).frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { GeometryReader { g in
+            Color(hex: 0x141A1E).overlay { EllipticalGradient(stops: [.init(color: Color(hex: 0x22365C), location: 0), .init(color: Color(hex: 0x141A1E), location: 0.7)], center: .init(x: 0.5, y: 0.3), endRadiusFraction: 1).frame(width: g.size.width, height: g.size.height) }
+        } }
     }
 }
 

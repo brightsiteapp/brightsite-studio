@@ -326,15 +326,19 @@
     .section-icon svg{width:18px;height:18px}
   }
 
-  .loading-screen{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:#fff;color:var(--ink)}
+  .loading-screen{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:#3B82F6}
   .bs-existing-session .loading-screen{display:none}
   html.bs-existing-session:not(.bs-ready) #deskPreview{visibility:hidden}
-  .loading-card{width:min(360px,calc(100% - 40px));padding:30px 24px;text-align:center;border:1px solid var(--line);border-radius:20px;background:var(--card);box-shadow:0 18px 44px rgba(23,32,31,.08)}
-  .loading-card img{height:22px;width:auto;margin-bottom:24px}
-  .loading-spinner{width:28px;height:28px;margin:0 auto 18px;border:3px solid #dbe7fb;border-top-color:var(--accent);border-radius:50%;animation:loadingSpin .8s linear infinite}
-  .loading-card h1{margin:0 0 6px;font-family:var(--display);font-size:20px;letter-spacing:-.04em}
-  .loading-card p{margin:0;color:var(--muted);font-size:13px}
-  @keyframes loadingSpin{to{transform:rotate(360deg)}}
+  .preview-tap{position:absolute;inset:0;z-index:2}
+  .preview-tap[hidden]{display:none}
+  .preview-tap.through{pointer-events:none}
+  .fake-phone-screen,.mob-pvw-browser-content,.mob-pvw-phone-screen{position:relative}
+  .loading-logo{position:relative;width:240px;height:34px}
+  .loading-logo img{display:block;width:100%;height:auto}
+  /* light on the dot of the i, like the app */
+  .loading-logo span{position:absolute;left:77.7%;top:11%;width:88px;height:88px;margin:-44px 0 0 -44px;border-radius:50%;background:radial-gradient(circle,#fff 0 4px,rgba(255,255,255,.6) 6px,rgba(255,255,255,.24) 16px,rgba(255,255,255,.07) 30px,transparent 44px);animation:dotGlow 1.6s ease-in-out infinite}
+  @keyframes dotGlow{0%,100%{opacity:0;transform:scale(.7)}30%{opacity:1;transform:scale(1)}}
+  @media(prefers-reduced-motion:reduce){.loading-logo span{animation:none;opacity:.8}}
   .website-editor-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 14px}
   .website-editor-header h2{margin:0;font-family:var(--display);font-size:16px;font-weight:800;color:var(--ink)}
   .website-editor-header .builder-done{min-height:34px;margin:0;padding:0 16px}
@@ -523,7 +527,6 @@
   .preview-actions{display:flex;flex-direction:column;gap:8px;margin:0 0 8px;}
   .preview-control-row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;width:100%;}
   .preview-control-row .mobile-pvw-toggle{grid-column:2;}
-  .preview-control-row .mob-preview-view{grid-column:3;justify-self:end;}
   .mobile-pvw-toggle{display:flex;gap:2px;padding:3px;background:#e8e4df;border-radius:10px;width:fit-content;margin:0;}
   .mobile-pvw-btn{border:0;border-radius:7px;background:transparent;color:var(--muted);font:700 12px/1 'Avenir Next','Avenir','Nunito Sans',sans-serif;padding:6px 14px;cursor:pointer;}
   .mobile-pvw-btn.active{background:#fff;color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.1);}
@@ -600,6 +603,7 @@
   .bs-sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
   .bs-sheet-head h3{margin:0;font-family:var(--display);font-size:20px;font-weight:800;color:#1C2832}
   .bs-sheet-close{border:0;background:none;font-size:28px;line-height:1;color:#1C2832;cursor:pointer}
+  .bs-sheet-close.word{font:700 15px/1.2 'Avenir Next','Avenir','Nunito Sans',sans-serif;color:#2563EB;padding:10px 0 10px 10px}
   .bs-sheet-body{display:flex;flex-direction:column;gap:8px}
   .bs-sheet-body input,.bs-sheet-body textarea{width:100%;box-sizing:border-box;min-height:48px;padding:12px 15px;border:1px solid rgba(28,40,50,.14);border-radius:14px;background:#fff;font:inherit;font-size:15px;color:#1C2832;outline:none;resize:none}
   .bs-sheet-body input.title{font-weight:700}
@@ -764,7 +768,14 @@
   .mobile-view-tabs{border-bottom:0 !important;padding:2px 16px 10px;background:transparent}
   .mobile-view-tabs .tabs-inner{background:rgba(28,40,50,.06);border-radius:999px}
   .mobile-view-tabs button{border-radius:999px;font-weight:600;color:rgba(28,40,50,.62)}
-  .mobile-view-tabs button[aria-selected="true"]{background:#fff;color:#1C2832;box-shadow:0 2px 8px rgba(28,40,50,.1)}
+  .mobile-view-tabs button[aria-selected="true"]{background:none;color:#1C2832;box-shadow:none}
+  .mobile-view-tabs .tabs-inner{position:relative}
+  .tabs-pill{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px)/3);border-radius:999px;background:#fff;box-shadow:0 2px 8px rgba(28,40,50,.1);transition:transform .5s cubic-bezier(.34,1.5,.5,1)}
+  .tabs-inner[data-at="1"] .tabs-pill{transform:translateX(100%)}
+  .tabs-inner[data-at="2"] .tabs-pill{transform:translateX(200%)}
+  @media(max-width:799px){.tab-content.from-right{animation:tabIn .42s cubic-bezier(.3,1.35,.5,1)}.tab-content.from-left{--from:-36px;animation:tabIn .42s cubic-bezier(.3,1.35,.5,1)}}
+  @keyframes tabIn{from{transform:translateX(var(--from,36px));opacity:.2}to{transform:none;opacity:1}}
+  @media(prefers-reduced-motion:reduce){.tabs-pill{transition:none}.tab-content.from-right,.tab-content.from-left{animation:none}}
   .draft-banner{border-radius:22px;background:linear-gradient(135deg,#4B8FFA,#2563EB);box-shadow:0 10px 26px rgba(37,99,235,.22);padding:18px}
   #builderList{gap:0 !important;background:#fff;border-radius:22px;padding:6px;box-shadow:0 8px 30px rgba(28,40,50,.06)}
   #builderList .sec-btn.sec-btn.sec-btn,#builderList:not(.preview-sent) .sec-btn.sec-btn{background:transparent !important;box-shadow:none !important;border:0 !important;border-radius:16px;min-height:60px !important}
@@ -838,19 +849,17 @@
   .strength-tip{display:block;font-size:12.5px;line-height:1.4;color:rgba(28,40,50,.72)}
   .strength-chip{display:none}
   @media(max-width:799px){.is-guided .strength-chip{display:inline-block;padding:6px 11px;border-radius:999px;background:#E8F0FF;color:#2563EB;font-size:12px;font-weight:700;white-space:nowrap}}
-  .strength-chip.up{animation:strengthUp .5s ease}
-  @keyframes strengthUp{40%{transform:scale(1.12)}}
+  .strength-top b,.strength-chip b{display:inline-block;font-variant-numeric:tabular-nums}
+  .strength-top b{transform-origin:right center}
+  .up-pop{animation:strengthUp .75s cubic-bezier(.3,.7,.4,1)}
+  @keyframes strengthUp{0%{transform:scale(1)}22%{transform:scale(1.4)}48%{transform:scale(.92)}70%{transform:scale(1.07)}100%{transform:scale(1)}}
+  @media(prefers-reduced-motion:reduce){.up-pop{animation:none}}
 </style>
 
 <body>
 
 <div class="loading-screen" id="loadingScreen" aria-live="polite">
-  <div class="loading-card">
-    <img src="../img/brightsite-logo.png" alt="BrightSite">
-    <div class="loading-spinner" aria-hidden="true"></div>
-    <h1>Preparing your dashboard</h1>
-    <p>Loading your account...</p>
-  </div>
+  <div class="loading-logo"><img src="../img/brightsite-logo-white.png" width="240" height="34" alt="BrightSite is loading"><span aria-hidden="true"></span></div>
 </div>
 
 <div class="app-header">
@@ -863,7 +872,8 @@
 <div id="dashWrap">
 <div id="leftCol">
 <nav class="mobile-view-tabs" id="mobileViewTabs" aria-label="Account sections" hidden>
-  <div class="tabs-inner">
+  <div class="tabs-inner" data-at="0">
+    <span class="tabs-pill" aria-hidden="true"></span>
     <button type="button" id="mobileWebsiteTab" aria-selected="false">Website</button>
     <button type="button" id="mobileMessagesTab" aria-selected="false">Messages<span class="msgs-notification" id="msgsNotification" hidden aria-label="New message"></span></button>
     <button type="button" id="mobileAccountTab" aria-selected="false">Account</button>
@@ -975,7 +985,6 @@
               <button type="button" class="mobile-pvw-btn active" id="mobilePvwMobile" aria-label="Mobile view"><svg class="pvw-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg><span class="pvw-lbl">Mobile</span></button>
               <button type="button" class="mobile-pvw-btn" id="mobilePvwDesktop" aria-label="Desktop view"><svg class="pvw-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span class="pvw-lbl">Desktop</span></button>
             </div>
-            <a id="mobPreviewViewBtn" class="mob-preview-view" href="#" target="_blank" rel="noopener" hidden style="display:none;align-items:center;gap:5px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--ink);font:700 11px/1 'Avenir Next','Avenir','Nunito Sans',sans-serif;text-decoration:none;white-space:nowrap">Open<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M4 2h6v6M10 2 4.5 7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
           </div>
         </div>
         <!-- desktop frame -->
@@ -990,7 +999,8 @@
               <div class="preview-placeholder-title"></div>
               <div class="preview-placeholder-sub"></div>
             </div>
-            <iframe id="mobPreviewFrame" src="about:blank" title="Website preview" style="display:none;width:100%;height:100%;border:0"></iframe>
+            <iframe id="mobPreviewFrame" name="bs-preview" src="about:blank" title="Website preview" style="display:none;width:100%;height:100%;border:0"></iframe>
+            <a class="preview-tap" target="_blank" rel="noopener" aria-label="Open website" hidden></a>
           </div>
         </div>
         <!-- phone frame -->
@@ -1003,7 +1013,8 @@
                 <div class="preview-placeholder-title"></div>
                 <div class="preview-placeholder-sub"></div>
               </div>
-              <iframe id="mobPreviewFrameMob" src="about:blank" title="Website preview mobile" style="display:none;width:100%;height:100%;border:0"></iframe>
+              <iframe id="mobPreviewFrameMob" name="bs-preview" src="about:blank" title="Website preview mobile" style="display:none;width:100%;height:100%;border:0"></iframe>
+              <a class="preview-tap" target="_blank" rel="noopener" aria-label="Open website" hidden></a>
             </div>
           </div>
         </div>
@@ -1236,7 +1247,8 @@
           <div class="preview-placeholder-title"></div>
           <div class="preview-placeholder-sub"></div>
         </div>
-        <iframe id="deskPreviewFrame" src="about:blank" title="Website preview" style="display:none;width:100%;height:100%;border:0;flex:1"></iframe>
+        <iframe id="deskPreviewFrame" name="bs-preview" src="about:blank" title="Website preview" style="display:none;width:100%;height:100%;border:0;flex:1"></iframe>
+        <a class="preview-tap" target="_blank" rel="noopener" aria-label="Open website" hidden></a>
       </div>
     </div>
     <!-- mobile: phone shell -->
@@ -1249,7 +1261,8 @@
             <div class="preview-placeholder-title"></div>
             <div class="preview-placeholder-sub"></div>
           </div>
-          <iframe id="deskPreviewFrameMob" src="about:blank" title="Website preview mobile" style="display:none;width:100%;height:100%;border:0"></iframe>
+          <iframe id="deskPreviewFrameMob" name="bs-preview" src="about:blank" title="Website preview mobile" style="display:none;width:100%;height:100%;border:0"></iframe>
+          <a class="preview-tap" target="_blank" rel="noopener" aria-label="Open website" hidden></a>
         </div>
       </div>
     </div>
@@ -1567,6 +1580,32 @@
     return !!(business && business.data && (business.data.demoUploaded || business.data.demoUrl || business.data.liveUrl));
   }
 
+  var TABS = ['mobileWebsiteTab', 'mobileMessagesTab', 'mobileAccountTab'];
+  // Phones: swipe sideways to change tab. Not in the middle of filling in a section, or on something that scrolls sideways itself.
+  function swipeTab(step) {
+    if (!window.matchMedia('(max-width:799px)').matches || document.getElementById('mobileViewTabs').hidden || !document.getElementById('bsSheet').hidden) return;
+    var to = document.getElementById(TABS[+document.querySelector('.tabs-inner').dataset.at + step]);
+    if (to) to.click();
+  }
+  (function() {
+    var x = null, y;
+    function sideways(el) {
+      for (; el && el.nodeType === 1 && el !== appBody(); el = el.parentNode) {
+        if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.classList.contains('in-section')) return true;
+        if (el.scrollWidth > el.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true;
+      }
+      return false;
+    }
+    appBody().addEventListener('touchstart', function(e) {
+      x = e.touches.length > 1 || sideways(e.target) ? null : e.touches[0].clientX; y = e.touches[0].clientY;
+    }, { passive: true });
+    appBody().addEventListener('touchend', function(e) {
+      if (x === null) return;
+      var dx = e.changedTouches[0].clientX - x, dy = e.changedTouches[0].clientY - y; x = null;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.8) swipeTab(dx < 0 ? 1 : -1);
+    }, { passive: true });
+  })();
+
   function setActiveTab(tabId) {
     var panels = {
       mobileAccountTab: 'accountPanel',
@@ -1581,6 +1620,11 @@
       if (button) button.setAttribute('aria-selected', String(active || (tabId === 'mobileAnalyticsTab' && id === 'mobileWebsiteTab')));
       if (panel) panel.hidden = !active;
     });
+    var bar = document.querySelector('.tabs-inner'), at = Math.max(0, TABS.indexOf(tabId)), was = +bar.dataset.at;
+    var shown = document.getElementById(panels[tabId]);
+    shown.classList.remove('from-left', 'from-right');
+    if (at !== was) shown.classList.add(at > was ? 'from-right' : 'from-left');
+    bar.dataset.at = at;
   }
 
   function hideMessagesPanel() {
@@ -2010,12 +2054,6 @@
       card.style.cursor = '';
       card.onclick = null;
     });
-    var mobViewBtn = document.getElementById('mobPreviewViewBtn');
-    if (mobViewBtn) {
-      mobViewBtn.style.display = previewUrl ? 'flex' : 'none';
-      mobViewBtn.removeAttribute('hidden');
-      if (previewUrl) mobViewBtn.href = previewUrl;
-    }
     [['mobPreviewFrame', 'mobilePreviewCard'], ['mobPreviewFrameMob', 'mobilePreviewCardMob']].forEach(function(pair) {
       var frame = document.getElementById(pair[0]);
       if (!frame) return;
@@ -2023,8 +2061,26 @@
       var src = previewUrl || 'about:blank';
       if (frame.getAttribute('src') !== src) frame.src = src;
     });
+    document.querySelectorAll('.preview-tap').forEach(function(a) {
+      a.hidden = !previewUrl;
+      if (previewUrl) a.href = previewUrl; else a.removeAttribute('href');
+    });
     sizeMobilePreviewFrames();
   }
+
+  // Tapping the preview opens the website. Sites we host open themselves (and still scroll), so once one says
+  // it's ready the link on top steps aside. Any other site keeps the link.
+  window.addEventListener('message', function(e) {
+    var say = e.data && e.data.bsPreview;
+    if (!say) return;
+    var frame = Array.prototype.find.call(document.querySelectorAll('iframe[name="bs-preview"]'), function(f) { return f.contentWindow === e.source; });
+    if (!frame) return;
+    if (say === 'ready') frame.nextElementSibling.classList.add('through');
+    else if (say === 'next' || say === 'back') swipeTab(say === 'next' ? 1 : -1);
+  });
+  document.querySelectorAll('iframe[name="bs-preview"]').forEach(function(f) {
+    new MutationObserver(function() { f.nextElementSibling.classList.remove('through'); }).observe(f, { attributes: true, attributeFilter: ['src'] });
+  });
 
   function sizePreviewFrame(frameId, viewportSelector, virtualWidth) {
     var frame = document.getElementById(frameId);
@@ -2303,10 +2359,10 @@
     var raw = (business && business.data && business.data.raw) || {};
     var firstName = (raw.fullName || '').trim().split(' ')[0] || (raw.name || '').trim() || 'there';
     // match where they've got to, rather than asking for info they've already sent
-    var steps = getPreviewUrl() ? '• Your website is ready to look at in the Website tab\n• Want anything changed? Tell me here'
-      : !needsSending() ? '• I\'m building your website now\n• I\'ll email you when it\'s ready to review\n• If I need anything else, I\'ll message you here'
-      : '• Head to the Website tab and fill in each info card with as much as you can\n• The more you add, the better your website will be';
-    var body = 'Hey ' + firstName + ', welcome to BrightSite! I\'m Tom, your designer.\n\n' + steps + '\n• Got ideas or requests? Send them here as notes anytime';
+    var next = getPreviewUrl() ? 'Your website is ready to look at. You’ll find it in the Website tab. Have a good look round and tell me if you’d like anything changed, big or small.'
+      : !needsSending() ? 'Thanks for sending everything over. I’m working on it now and I’ll email you when there’s something to look at. If I get stuck on anything, I’ll ask you here.\n\nThought of something else, or got an idea? Just drop me a message.'
+      : 'To get started, pop over to the Website tab and tell me a bit about your business. Don’t worry if you haven’t got everything to hand, just add what you can. The more I know, the better I can make it.\n\nAny questions, just message me here.';
+    var body = 'Hey ' + firstName + ', welcome to BrightSite! I’m Tom and I’ll be designing your website.\n\n' + next;
     var wrap = document.getElementById('msgsWelcome');
     var bubble = document.getElementById('msgsWelcomeBubble');
     if (wrap && bubble) { bubble.textContent = body; wrap.hidden = false; }
@@ -3006,14 +3062,15 @@
     var items = strengthItems();
     var pct = items.reduce(function(sum, it) { return sum + (it.done ? it.pts : 0); }, 0);
     strengthNext = items.find(function(it) { return !it.done; }) || null;
-    document.getElementById('strengthPct').textContent = pct + '%';
+    var up = strengthShown !== null && pct > strengthShown;
+    function number(b) { b.textContent = pct + '%'; if (up) { b.classList.remove('up-pop'); void b.offsetWidth; b.classList.add('up-pop'); } }
+    number(document.getElementById('strengthPct'));
     document.getElementById('strengthFill').style.transform = 'scaleX(' + pct / 100 + ')';
     document.getElementById('strengthTip').textContent = strengthNext ? strengthNext.tip + ' for +' + strengthNext.pts + '%' : 'Brilliant, you\u2019ve added everything we need.';
     document.querySelectorAll('.builder-section .section-head').forEach(function(head) {
       var chip = head.querySelector('.strength-chip');
-      if (!chip) { chip = document.createElement('span'); chip.className = 'strength-chip'; head.appendChild(chip); }
-      chip.textContent = 'Strength ' + pct + '%';
-      if (strengthShown !== null && pct > strengthShown) { chip.classList.remove('up'); void chip.offsetWidth; chip.classList.add('up'); }
+      if (!chip) { chip = document.createElement('span'); chip.className = 'strength-chip'; chip.append('Strength ', document.createElement('b')); head.appendChild(chip); }
+      number(chip.lastChild);
     });
     strengthShown = pct;
   }
@@ -3083,7 +3140,9 @@
   }
 
   // ---------------- builder: shared bottom sheet (matches the app's pop-up) ----------------
-  var sheetSave = null, sheetDelete = null, sheetReady = null;
+  // Closing one by tapping outside, swiping down or Escape keeps what was typed. Only Cancel throws it away.
+  var sheetSave = null, sheetDelete = null, sheetReady = null, sheetKeep = null, sheetWas = '';
+  function sheetTyped() { return JSON.stringify(Array.prototype.map.call(document.querySelectorAll('#bsSheetBody input,#bsSheetBody textarea'), function(i) { return i.value; }).filter(Boolean)); }
   function el(tag, attrs, text) {
     var e = document.createElement(tag);
     Object.keys(attrs || {}).forEach(function(k) { if (attrs[k] != null) e.setAttribute(k, attrs[k]); });
@@ -3097,6 +3156,12 @@
     sheetReady = opts.build(body);
     sheetSave = opts.onSave;
     sheetDelete = opts.onDelete || null;
+    sheetKeep = opts.onKeep || null;
+    sheetWas = sheetTyped();
+    var close = document.getElementById('bsSheetClose');
+    close.textContent = sheetKeep ? 'Cancel' : '×';
+    close.classList.toggle('word', !!sheetKeep);
+    close.setAttribute('aria-label', sheetKeep ? 'Cancel' : 'Close');
     document.getElementById('bsSheetSave').textContent = opts.saveLabel || 'Save';
     document.getElementById('bsSheetDelete').hidden = !sheetDelete;
     document.getElementById('bsSheetDelete').textContent = opts.deleteLabel || 'Remove';
@@ -3107,16 +3172,37 @@
     if (first) setTimeout(function() { first.focus(); }, 60);
   }
   function refreshSheet() { document.getElementById('bsSheetSave').disabled = !(sheetReady && sheetReady()); }
-  function closeSheet() { document.getElementById('bsSheet').hidden = true; }
+  function closeSheet() { document.getElementById('bsSheet').hidden = true; sheetKeep = null; }
+  function dismissSheet() { if (sheetKeep && sheetTyped() !== sheetWas) sheetKeep(); closeSheet(); }
   document.getElementById('bsSheetBody').addEventListener('input', refreshSheet);
   document.getElementById('bsSheetClose').addEventListener('click', closeSheet);
-  document.getElementById('bsSheet').addEventListener('click', function(e) { if (e.target === this) closeSheet(); });
+  document.getElementById('bsSheet').addEventListener('click', function(e) { if (e.target === this) dismissSheet(); });
+  document.addEventListener('keydown', function(e) { if (e.key === 'Escape' && !document.getElementById('bsSheet').hidden) dismissSheet(); });
+  (function() { // phones: swipe the pop-up down to close it
+    var sheet = document.querySelector('#bsSheet .bs-sheet'), y = null, moved = 0;
+    sheet.addEventListener('touchstart', function(e) { y = sheet.scrollTop > 0 || e.touches.length > 1 || window.innerWidth >= 800 || (e.target.tagName === 'TEXTAREA' && e.target.scrollTop > 0) ? null : e.touches[0].clientY; moved = 0; }, { passive: true });
+    sheet.addEventListener('touchmove', function(e) {
+      if (y === null) return;
+      moved = e.touches[0].clientY - y;
+      if (moved <= 0 && !sheet.style.transform) { if (moved < -8) y = null; return; }
+      if (e.cancelable) e.preventDefault();
+      sheet.style.transition = 'none'; sheet.style.transform = 'translateY(' + Math.max(0, moved) + 'px)';
+    }, { passive: false });
+    function end() {
+      if (!sheet.style.transform) return;
+      var far = y !== null && moved > 100; y = null;
+      sheet.style.transition = 'transform .28s cubic-bezier(.3,1.3,.5,1)'; sheet.style.transform = far ? 'translateY(100%)' : 'translateY(0)';
+      setTimeout(function() { if (far) dismissSheet(); sheet.style.transition = sheet.style.transform = ''; }, far ? 180 : 290);
+    }
+    sheet.addEventListener('touchend', end); sheet.addEventListener('touchcancel', function() { moved = 0; end(); });
+  })();
   document.getElementById('bsSheetSave').addEventListener('click', function() { if (!(sheetSave && sheetSave())) closeSheet(); });
   document.getElementById('bsSheetDelete').addEventListener('click', function() { if (!(sheetDelete && sheetDelete())) closeSheet(); });
 
   // simple one-item sheet: fields [{key, placeholder, multiline, optional}]
   function openItemSheet(title, fields, initial, onSave, onDelete) {
     var inputs = {};
+    function typed() { var out = {}; fields.forEach(function(f) { out[f.key] = inputs[f.key].value.trim(); }); return out; }
     openSheet({
       title: title,
       build: function(body) {
@@ -3129,7 +3215,8 @@
         });
         return function() { return fields.every(function(f) { return f.optional || inputs[f.key].value.trim(); }); };
       },
-      onSave: function() { var out = {}; fields.forEach(function(f) { out[f.key] = inputs[f.key].value.trim(); }); onSave(out); },
+      onSave: function() { onSave(typed()); },
+      onKeep: function() { var v = typed(); if (fields.some(function(f) { return v[f.key]; })) onSave(v); },
       onDelete: onDelete
     });
   }
@@ -3368,7 +3455,7 @@
     return raw.serviceGroups.map(function(g) {
       return { name: g.name || '', items: (g.items || []).map(function(it) {
         return Array.isArray(it) ? { name: it[0] || '', price: it[1] || '', time: it[2] || '' } : { name: it.name || '', price: it.price || '', time: it.time || '' };
-      }).filter(function(it) { return it.name; }) };
+      }).filter(function(it) { return it.name || it.price || it.time; }) };
     }).filter(function(g) { return g.name || g.items.length; });
   }
 
@@ -3388,10 +3475,14 @@
       });
       grid.appendChild(row);
     }
-    function rows() {
+    function rows(half) { // half: keep half-finished ones too
       return Array.prototype.map.call(grid.children, function(r) {
         var v = {}; r.querySelectorAll('input').forEach(function(i) { v[i.dataset.key] = i.value.trim(); }); return v;
-      }).filter(function(r) { return r.name; });
+      }).filter(function(r) { return r.name || (half && (r.time || r.price)); });
+    }
+    function put(next) {
+      if (group) services[index] = next; else services.push(next);
+      renderServices(); updateSectionChecks(); scheduleAutoSave();
     }
     openSheet({
       title: group ? 'Edit category' : 'Add category',
@@ -3405,11 +3496,8 @@
         body.appendChild(addButton('Add more', function() { addRow({}); }));
         return function() { return nameInp.value.trim() && rows().length > 0; };
       },
-      onSave: function() {
-        var next = { name: nameInp.value.trim(), items: rows() };
-        if (group) services[index] = next; else services.push(next);
-        renderServices(); updateSectionChecks(); scheduleAutoSave();
-      },
+      onSave: function() { put({ name: nameInp.value.trim(), items: rows(true) }); },
+      onKeep: function() { var name = nameInp.value.trim(), items = rows(true); if (name || items.length) put({ name: name || 'Services', items: items }); },
       onDelete: group ? function() { services.splice(index, 1); renderServices(); updateSectionChecks(); scheduleAutoSave(); } : null,
       deleteLabel: 'Remove category'
     });

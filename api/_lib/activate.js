@@ -156,7 +156,7 @@ async function notifyClientLive(slug, businessName, siteUrl) {
   await notifyBusiness(slug, {
     title: businessName ? `${businessName} is live! 🎉` : 'Your website is live! 🎉',
     body: siteUrl ? `See it at ${siteUrl.replace(/^https?:\/\//, '')}` : 'Your website is now live and ready to share.',
-    message: `🎉 Your website is live${siteUrl ? ` at ${siteUrl}` : ''}! Share it with everyone.`,
+    message: `Your website is live! 🎉 ${siteUrl ? `Here it is: ${siteUrl}\n\n` : ''}Go and show it off. If you spot anything you’d like changed, just message me here.`,
     tab: 'website',
   });
 }

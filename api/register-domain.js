@@ -132,7 +132,7 @@ async function handleBilling(event, stripe) {
     await notifyBusiness(slug, {
       title: 'Payment failed',
       body: 'We couldn’t take your BrightSite payment. Update your card to keep your website online.',
-      message: '⚠️ Your latest payment didn’t go through. Please update your card from the Account tab so your website stays online. We’ll try again automatically.',
+      message: 'Hi, just a heads up that your latest payment didn’t go through. Could you pop into the Account tab and check your card, so your website stays online? The payment will try again by itself after that.',
       tab: 'account',
     });
   } else if (event.type === 'invoice.paid') {
@@ -142,7 +142,7 @@ async function handleBilling(event, stripe) {
     await notifyBusiness(slug, {
       title: 'Payment sorted ✓',
       body: 'Thanks! Your payment went through and your website stays online.',
-      message: '✅ Thanks, your payment went through. Your website stays online.',
+      message: 'Thanks for sorting that. Your payment’s gone through and your website is staying online.',
       tab: 'account',
     });
   } else if (event.type === 'customer.subscription.deleted') {
@@ -156,7 +156,7 @@ async function handleBilling(event, stripe) {
     await notifyBusiness(slug, {
       title: 'Your website is offline',
       body: 'Your BrightSite plan has ended, so your website is now offline.',
-      message: 'Your plan has ended, so your website is now offline. Tap Make Live and choose a plan whenever you want it back online.',
+      message: 'Hi, your plan has ended so your website is offline for now. If you’d like it back, just tap Make Live and choose a plan. Message me here if you need a hand.',
     });
   }
 }

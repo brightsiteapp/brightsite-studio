@@ -249,10 +249,10 @@ final class Store {
         return first ?? (form.name.isEmpty ? "there" : form.name)
     }
     var welcome: String {
-        let steps = previewURL != nil ? "• Your website is ready to look at in the Website tab\n• Want anything changed? Tell me here"
-            : sent ? "• I’m building your website now\n• I’ll email you when it’s ready to review\n• If I need anything else, I’ll message you here"
-            : "• Head to the Website tab and fill in each section with as much as you can\n• The more you add, the better your website will be"
-        return "Hey \(firstName), welcome to BrightSite! I’m Tom, your designer.\n\n\(steps)\n• Got ideas or requests? Send them here as notes anytime"
+        let next = previewURL != nil ? "Your website is ready to look at. You’ll find it in the Website tab. Have a good look round and tell me if you’d like anything changed, big or small."
+            : sent ? "Thanks for sending everything over. I’m working on it now and I’ll email you when there’s something to look at. If I get stuck on anything, I’ll ask you here.\n\nThought of something else, or got an idea? Just drop me a message."
+            : "To get started, pop over to the Website tab and tell me a bit about your business. Don’t worry if you haven’t got everything to hand, just add what you can. The more I know, the better I can make it.\n\nAny questions, just message me here."
+        return "Hey \(firstName), welcome to BrightSite! I’m Tom and I’ll be designing your website.\n\n\(next)"
     }
 
     // MARK: website strength: what is really filled in, adding up to 100

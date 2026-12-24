@@ -1059,17 +1059,18 @@ function patchBusinessAfterUpload(demoUrl, failed, btn, status, progressWrap) {
     var newData = Object.assign({}, d0, patch);
     var firstName = ((existing.data && existing.data.raw && existing.data.raw.fullName) || '').trim().split(' ')[0] || 'there';
     var businessName = (existing.name || (existing.data && existing.data.raw && existing.data.raw.name) || '').trim();
-    var notification = wentLive && !d0.published
-      ? ('🎉 Your website is live at ' + patch.liveUrl + '! Share it with everyone.')
-      : hadPreview
-      ? ('We\'ve updated your preview for ' + (businessName || 'your website') + ' — please take another look.')
-      : ('Hey ' + firstName + ', I\'ve finished the preview for your ' + (businessName || 'website') + '. Let me know if any changes, if not feel free to go ahead and make it live!');
+    var kind = wentLive && !d0.published ? 'live' : hadPreview ? 'updated' : 'preview';
+    var notification = {
+      live: 'Your website is live! 🎉 Here it is: ' + patch.liveUrl + '\n\nGo and show it off. If you spot anything you’d like changed, just message me here.',
+      updated: 'Hi ' + firstName + ', I’ve made some changes to ' + (businessName ? 'the ' + businessName + ' website' : 'your website') + '. Have another look when you get a minute and tell me what you think.',
+      preview: 'Hi ' + firstName + ', your website is ready to look at! You’ll find it in the Website tab. If you’d like anything changed just tell me, and if you’re happy with it you can make it live whenever you like.'
+    }[kind];
     return fetch(SUPABASE_URL + '/rest/v1/businesses?id=eq.' + encodeURIComponent(uploadTargetSlug), {
       method: 'PATCH',
       headers: authHeaders({ 'Content-Type': 'application/json', Prefer: 'return=representation' }),
       body: JSON.stringify({ data: newData })
     }).then(function(response) {
-      return { response: response, notification: notification };
+      return { response: response, notification: notification, kind: kind };
     });
     });
   })
@@ -1078,9 +1079,9 @@ function patchBusinessAfterUpload(demoUrl, failed, btn, status, progressWrap) {
     btn.textContent = 'Upload files'; progressWrap.style.display = 'none';
     if (r.ok) {
       sendBusinessMessage(uploadTargetSlug, result.notification);
-      adminApi({ action: 'email-customer', slug: uploadTargetSlug, kind: /website is live/.test(result.notification) ? 'live' : /updated your preview/.test(result.notification) ? 'updated' : 'preview' })
+      adminApi({ action: 'email-customer', slug: uploadTargetSlug, kind: result.kind })
         .then(function(j) { if (!j.sent) console.warn('[email] customer not emailed'); }).catch(function(err) { console.warn('[email]', err); });
-      pushToBusiness(uploadTargetSlug, /website is live/.test(result.notification) ? 'live' : /updated your preview/.test(result.notification) ? 'updated' : 'preview');
+      pushToBusiness(uploadTargetSlug, result.kind);
       var msg = failed.length ? 'Uploaded — ' + failed.length + ' file(s) failed: ' + failed.join(', ') : 'Uploaded successfully!';
       status.textContent = msg; status.className = failed.length ? 'modal-status err' : 'modal-status ok';
       setTimeout(function() { document.getElementById('uploadModal').classList.add('hidden'); loadBusinesses(); }, 1800);

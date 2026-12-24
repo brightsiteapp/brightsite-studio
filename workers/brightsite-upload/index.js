@@ -209,6 +209,16 @@ async function recordEvent(env, slug, request) {
 }
 
 // Small script added to every served page: time on page, contact clicks and form sends.
+// Only runs inside the dashboard's preview (its frames are named bs-preview). A tap opens the real website
+// instead of following links, and a sideways swipe is passed up so the dashboard can change tab.
+const PREVIEW_SCRIPT = `<script>(function(){if(window.name!=='bs-preview'||window===top)return;`
+  + `function say(m){parent.postMessage({bsPreview:m},'*')}say('ready');`
+  // iPhones only send taps on plain text and pictures when they have a pointer cursor
+  + `var c=document.createElement('style');c.textContent='html,html *{cursor:pointer!important}';document.head.appendChild(c);`
+  + `document.addEventListener('click',function(e){e.preventDefault();e.stopImmediatePropagation();window.open(location.href,'_blank','noopener')},true);`
+  + `var x,y;document.addEventListener('touchstart',function(e){var t=e.touches[0];x=e.touches.length>1?null:t.screenX;y=t.screenY},{passive:true});`
+  + `document.addEventListener('touchend',function(e){if(x==null)return;var t=e.changedTouches[0],a=t.screenX-x,b=t.screenY-y;if(Math.abs(a)>60&&Math.abs(a)>Math.abs(b)*1.8)say(a<0?'next':'back')},{passive:true})})();</script>`;
+
 function trackerScript(slug, basePath) {
   return `<script>(function(){var u='https://${WORKER_HOST}/track/${slug}',b=${JSON.stringify(basePath || '')},act=0,last=Date.now(),vis=!document.hidden;`
   + `function pth(){var p=location.pathname;if(b&&p.indexOf(b)===0)p=p.slice(b.length)||'/';return p}`
@@ -273,7 +283,7 @@ async function serveSite(env, slug, path, basePath, ctx, request) {
     if (type.startsWith('text/html')) {
       let html = await obj.text();
       if (basePath && !/<base\s/i.test(html)) html = html.replace(/<head([^>]*)>/i, `<head$1><base href="${basePath}">`);
-      const tracker = trackerScript(slug, basePath);
+      const tracker = PREVIEW_SCRIPT + trackerScript(slug, basePath);
       html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, tracker + '</body>') : html + tracker;
       return new Response(html, { headers });
     }

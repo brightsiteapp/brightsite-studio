@@ -63,8 +63,8 @@ export default async function handler(request, response) {
   // BrightBuilder ('manual') customers send their info for Tom to build from too
   const isDesigner = ['designer', 'manual'].includes(buildChoice) || existingData.buildChoice === 'designer';
   const welcomeBody = isDesigner
-    ? `Hey ${firstName}, welcome to BrightSite! I'm Tom, your designer.\n\n• I'm building your website now\n• I'll email you when it's ready to review\n• If I need anything else to build it, I'll message you here\n• Got ideas or requests? Send them here as notes anytime`
-    : `Hey ${firstName}, welcome to BrightSite! I'm Tom, your support.\n\n• Your design is saved and ready\n• Hit Make Live whenever you want it online\n• You'll get a notification if I need anything from you\n• Got ideas or requests? Send them here as notes anytime`;
+    ? `Hey ${firstName}, welcome to BrightSite! I’m Tom and I’ll be designing your website.\n\nThanks for sending everything over. I’m working on it now and I’ll email you when there’s something to look at. If I get stuck on anything, I’ll ask you here.\n\nThought of something else, or got an idea? Just drop me a message.`
+    : `Hey ${firstName}, welcome to BrightSite! I’m Tom.\n\nYour design is saved, so just hit Make Live whenever you want it online. If I need anything from you, I’ll message you here.\n\nAny questions or ideas, just ask.`;
 
   const bizName = existingData.raw?.name || existingData.name || slug;
   // Before the check below, so Tom still hears about it if they've already chatted.
