@@ -159,14 +159,27 @@ function normPath(p) {
 }
 
 // Adds to today's record for a site: mutate(stats) edits the day's object in place.
+// Two events often land together (tapping a phone number also leaves the page), so a save only
+// counts if nobody else saved in between; otherwise it reads the new numbers and tries again.
 async function bumpStats(env, slug, mutate) {
   const key = `stats/${slug}/${dayKey(new Date())}`;
-  const existing = await env.MEDIA.get(key);
-  const rec = existing ? await existing.json().catch(() => null) : null;
-  const stats = rec && typeof rec === 'object' ? rec : { views: 0, visitors: [] };
-  stats.pages = stats.pages || {}; stats.clicks = stats.clicks || {};
-  await mutate(stats);
-  await env.MEDIA.put(key, JSON.stringify(stats), { httpMetadata: { contentType: 'application/json' } });
+  let problem;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    if (attempt) await new Promise(r => setTimeout(r, 150 * attempt + Math.random() * 250));
+    try {
+      const existing = await env.MEDIA.get(key);
+      const rec = existing ? await existing.json().catch(() => null) : null;
+      const stats = rec && typeof rec === 'object' ? rec : { views: 0, visitors: [] };
+      stats.pages = stats.pages || {}; stats.clicks = stats.clicks || {};
+      await mutate(stats);
+      const saved = await env.MEDIA.put(key, JSON.stringify(stats), {
+        httpMetadata: { contentType: 'application/json' },
+        onlyIf: existing ? { etagMatches: existing.etag } : { etagDoesNotMatch: '*' },
+      });
+      if (saved) return;
+    } catch (e) { problem = e; }
+  }
+  throw problem || new Error('stats busy');
 }
 
 // Counts one page view (HTML only, no bots). Visitors are anonymous: a daily hash of IP + browser,
@@ -196,10 +209,10 @@ async function recordHit(env, slug, request, rel) {
 
 // Events sent by the tracking script (time on page, contact clicks, form sends).
 const CLICK_KINDS = ['phone', 'email', 'whatsapp', 'directions', 'social'];
-async function recordEvent(env, slug, request) {
+async function recordEvent(env, slug, request, body) {
   const ua = request.headers.get('User-Agent') || '';
   if (!ua || BOT_RE.test(ua)) return;
-  let e; try { e = JSON.parse(await request.text()); } catch { return; }
+  let e; try { e = JSON.parse(body); } catch { return; }
   if (!e || typeof e !== 'object') return;
   const page = normPath(e.p);
   await bumpStats(env, slug, stats => {
@@ -344,7 +357,9 @@ export default {
 
       const trackMatch = path.match(/^\/track\/([a-z0-9-]+)$/);
       if (request.method === 'POST' && trackMatch) {
-        ctx.waitUntil(recordEvent(env, trackMatch[1], request).catch(() => {}));
+        // Read it before replying: Cloudflare drops the request body once the response has gone.
+        const body = await request.text();
+        ctx.waitUntil(recordEvent(env, trackMatch[1], request, body).catch(e => console.error('recordEvent failed', e && e.message)));
         return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': '*' } });
       }
 
