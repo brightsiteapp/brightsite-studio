@@ -755,7 +755,7 @@
   .send-i span:first-child{height:5px}.send-i span:last-child{height:11px}
   /* Done next to 'Edit your website' only while editing (mobile edit mode), not on the plain list */
   #editorDone{display:none !important}
-  .website-panel.editing #editorDone{display:inline-flex !important}
+  .website-panel.editing:not(.needs-info) #editorDone{display:inline-flex !important}
   .section-head .section-title{margin:0;font-family:var(--display);font-size:16px;font-weight:800;color:var(--ink)}
   #websitePanel.in-section .bs-welcome-list{display:none}
   /* ---- sleek look: flat header, one white list, colour only in the small status labels ---- */
@@ -950,7 +950,7 @@
 
       <div class="website-editor-header" id="websiteEditorHeader">
         <h2 id="builderHeading">Edit your website</h2>
-        <button type="button" class="builder-done" id="editorDone">Done</button>
+        <button type="button" class="builder-done" id="editorDone">Close</button>
       </div>
 
       <!-- section list -->
@@ -1600,6 +1600,11 @@
   }
 
   function updateWebsiteAppHeader() {
+    // Until the info is sent there is no website to look at, so phones stay on the info list with nothing to close
+    var panelEl = document.getElementById('websitePanel');
+    var unsent = !!business && needsSending() && !awaitingPayment;
+    panelEl.classList.toggle('needs-info', unsent);
+    if (unsent) panelEl.classList.add('editing');
     ['wahMakeLive', 'deskMakeLive'].forEach(function(id) {
       var btn = document.getElementById(id);
       if (!btn) return;

@@ -169,11 +169,16 @@ const tests = {
     const dash = fs.readFileSync(path.join(root, 'account/dashboard.html'), 'utf8');
     assert.equal([...dash.matchAll(/\{ pts: (\d+),/g)].reduce((n, m) => n + +m[1], 0), 100, 'points add up to 100');
     await items.page.locator('#strengthCard').waitFor(); // unfinished customers land on the list
-    if (process.env.SHOT) {
-      await items.page.waitForTimeout(700); await items.page.screenshot({ path: `${process.env.SHOT}/slist.png` });
-      await items.page.locator('#editorDone').click(); await items.page.waitForTimeout(400); await items.page.screenshot({ path: `${process.env.SHOT}/sphone.png` });
-      await items.page.locator('#wahEdit').click();
-    }
+    assert.equal(await items.page.locator('#editorDone').isVisible(), false, 'nothing to close until the info is sent');
+    await items.page.locator('#mobileMessagesTab').click();
+    await items.page.locator('#mobileWebsiteTab').click(); await items.page.locator('#mobileWebsiteTab').click();
+    assert.ok(await items.page.locator('#strengthCard').isVisible(), 'the Website tab always comes back to the list');
+    if (process.env.SHOT) { await items.page.waitForTimeout(700); await items.page.screenshot({ path: `${process.env.SHOT}/slist.png` }); }
+    const sent = await open('/account/dashboard', { session: user, viewport: { width: 390, height: 844 }, api: c => isLoad(c) ? { json: [row({ demoUrl: 'https://example.com', raw: { name: 'Shop', draft: false, sentToDesigner: true, buildChoice: 'manual' } })] } : null });
+    await sent.page.locator('#mobileWebsiteTab').click(); await sent.page.locator('#wahEdit').click();
+    await sent.page.getByRole('button', { name: 'Close', exact: true }).click();
+    assert.equal(await sent.page.locator('#strengthCard').isVisible(), false, 'Close goes back to the preview');
+    await sent.context.close();
     await items.page.locator('#strengthCard').click();
     await items.page.locator('[data-section-panel="prices"]').waitFor();
     await items.context.close();
