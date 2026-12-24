@@ -27,8 +27,6 @@ final class API {
     static let worker = "https://brightsite-upload.notify-lead-worker.workers.dev"
     static let site = "https://api.brightsite.app/api"
     static let notify = "https://brightsite-notify-lead.notify-lead-worker.workers.dev/"
-    static let callbackScheme = "app.brightsite.mobile"
-    static let callback = "app.brightsite.mobile://auth-callback"
 
     private(set) var session: Session?
     var onSignedOut: () -> Void = {}
@@ -106,31 +104,8 @@ final class API {
         _ = try store(try await auth("signup", ["email": email, "password": password]))
     }
 
-    func logInWithApple(token: String, nonce: String) async throws {
-        _ = try store(try await auth("token?grant_type=id_token", ["provider": "apple", "id_token": token, "nonce": nonce]))
-    }
-
     func sendPasswordReset(email: String) async throws {
         _ = try await auth("recover?redirect_to=https://brightsite.app/account/reset-password", ["email": email])
-    }
-
-    static var googleURL: URL {
-        var c = URLComponents(string: "\(supabase)/auth/v1/authorize")!
-        c.queryItems = [.init(name: "provider", value: "google"), .init(name: "redirect_to", value: callback), .init(name: "prompt", value: "select_account")]
-        return c.url!
-    }
-
-    /// Google comes back to the app with the login in the part of the link after the #.
-    func finishGoogle(_ url: URL) async throws {
-        var parts = URLComponents()
-        parts.percentEncodedQuery = url.fragment
-        let q = Dictionary((parts.queryItems ?? []).map { ($0.name, $0.value ?? "") }) { $1 }
-        guard let access = q["access_token"], let refresh = q["refresh_token"] else {
-            throw APIError(message: "Google sign-in didn’t finish. Please try again.")
-        }
-        let (d, s) = try await send("\(Self.supabase)/auth/v1/user", headers: ["apikey": Self.publicKey, "Authorization": "Bearer \(access)"])
-        let user = try Self.parse(d, s)
-        _ = try store(["access_token": access, "refresh_token": refresh, "expires_in": Double(q["expires_in"] ?? "") ?? 3600, "user": user])
     }
 
     func changePassword(_ password: String) async throws {

@@ -1,17 +1,13 @@
 import SwiftUI
-import AuthenticationServices
-import CryptoKit
 
 struct LoginView: View {
     @Environment(Store.self) private var store
-    @Environment(\.webAuthenticationSession) private var web
     @State private var signingUp = true
     @State private var email = ""
     @State private var password = ""
     @State private var note = ""
     @State private var busy = false
     @State private var shakes = 0
-    @State private var nonce = ""
     @State private var typoShown = ""
     @Namespace private var pill
 
@@ -35,18 +31,6 @@ struct LoginView: View {
                 if !signingUp {
                     Button("Forgot your password?") { forgot() }.font(.bright(14, .semibold)).frame(maxWidth: .infinity)
                 }
-                HStack { line; Text("or").font(.bright(13)).foregroundStyle(Color.soft); line }
-                SignInWithAppleButton(signingUp ? .signUp : .signIn) { r in
-                    nonce = UUID().uuidString + UUID().uuidString
-                    r.requestedScopes = [.fullName, .email]
-                    r.nonce = SHA256.hash(data: Data(nonce.utf8)).map { String(format: "%02x", $0) }.joined()
-                } onCompletion: { apple($0) }
-                    .signInWithAppleButtonStyle(.black).frame(height: 54).clipShape(.rect(cornerRadius: 18, style: .continuous))
-                Button { google() } label: {
-                    HStack(spacing: 10) { Image("GoogleG").resizable().frame(width: 20, height: 20); Text("Continue with Google") }
-                        .font(.bright(17, .semibold)).foregroundStyle(Color.ink).frame(maxWidth: .infinity, minHeight: 54)
-                        .background(.white, in: .rect(cornerRadius: 18, style: .continuous)).shadow(color: .ink.opacity(0.07), radius: 10, y: 4)
-                }.buttonStyle(.bouncy)
                 Text("By continuing you agree to our [Terms](https://brightsite.app/terms.html) and [Privacy Policy](https://brightsite.app/terms.html#privacy).")
                     .font(.bright(13)).foregroundStyle(Color.soft).frame(maxWidth: .infinity).multilineTextAlignment(.center)
             }
@@ -56,8 +40,6 @@ struct LoginView: View {
         .sensoryFeedback(.error, trigger: shakes)
         .animation(.bouncy, value: note)
     }
-
-    private var line: some View { Rectangle().fill(Color.ink.opacity(0.1)).frame(height: 1) }
 
     private func mode(_ title: String, _ value: Bool) -> some View {
         Button { withAnimation(.pop) { signingUp = value; note = "" } } label: {
@@ -80,7 +62,6 @@ struct LoginView: View {
                 let m = e.message.lowercased()
                 fail(m.contains("invalid login") ? "That email or password isn’t right." : m.contains("already registered") ? "That email already has an account. Try logging in." : e.message)
             }
-            catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {}
             catch { fail("Couldn’t connect. Check your internet and try again.") }
         }
     }
@@ -104,22 +85,6 @@ struct LoginView: View {
         guard mail.contains("@") else { fail("Type your email above first."); return }
         Task { try? await store.api.sendPasswordReset(email: mail); withAnimation { note = "If that email has an account, a reset link is on its way." } }
     }
-
-    private func google() {
-        run { try await store.api.finishGoogle(try await web.authenticate(using: API.googleURL, callbackURLScheme: API.callbackScheme)) }
-    }
-
-    private func apple(_ result: Result<ASAuthorization, Error>) {
-        switch result {
-        case .failure(let e): if (e as? ASAuthorizationError)?.code != .canceled { fail("Apple sign-in didn’t work. Please try again.") }
-        case .success(let a):
-            guard let c = a.credential as? ASAuthorizationAppleIDCredential, let t = c.identityToken.flatMap({ String(data: $0, encoding: .utf8) }) else { fail("Apple sign-in didn’t work. Please try again."); return }
-            // Apple only shares the name the very first time, so keep it for the builder.
-            let name = [c.fullName?.givenName, c.fullName?.familyName].compactMap { $0 }.joined(separator: " ")
-            if !name.isEmpty { UserDefaults.standard.set(name, forKey: "apple-name") }
-            run { try await store.api.logInWithApple(token: t, nonce: nonce) }
-        }
-    }
 }
 
 struct NameView: View {
@@ -141,7 +106,6 @@ struct NameView: View {
                     defer { busy = false }
                     do {
                         try await store.createBusiness(name: name)
-                        if let full = UserDefaults.standard.string(forKey: "apple-name") { store.form.fullName = full; UserDefaults.standard.removeObject(forKey: "apple-name") }
                     } catch { note = (error as? APIError)?.message ?? "Couldn’t connect. Check your internet and try again." }
                 }
             }.opacity(name.trimmingCharacters(in: .whitespaces).isEmpty ? 0.45 : 1).animation(.smooth, value: name.isEmpty)

@@ -14,10 +14,6 @@ targets:
     type: application
     platform: iOS
     sources: [Sources, Resources]
-    entitlements:
-      path: BrightSite.entitlements
-      properties:
-        com.apple.developer.applesignin: [Default]
     settings:
       base:
         # Dev id, so it installs next to the current app. Use app.brightsite.mobile for the App Store.
