@@ -297,6 +297,20 @@ const tests = {
     assert.equal(await p.locator('#fAddress').inputValue(), '1 High Street'); assert.equal(await p.locator('#fPhone').inputValue(), '07700 900123');
     assert.deepEqual(t.errors, []); await t.context.close();
   },
+  async 'analytics shows mobile or desktop and which contact buttons were used'() {
+    let days = [{ date: '2026-12-23', views: 5, visitors: 3, pages: {}, clicks: { phone: 2, email: 1 }, devices: { mobile: 2, desktop: 1 }, forms: 0 }, { date: '2026-12-24', views: 1, visitors: 1, pages: {}, clicks: { email: 3 }, devices: { mobile: 1 }, forms: 0 }];
+    for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+      const t = await open('/account/dashboard', { session: user, viewport, api: c => isLoad(c) ? { json: [row({ planActive: true, published: true, liveUrl: 'https://demo.test' })] } : c.url.includes('/stats/') ? { json: { days } } : null }), p = t.page;
+      await p.waitForFunction(() => document.getElementById('loadingScreen').hidden);
+      if (!await p.locator('#wahAnalytics:visible, #deskAnalytics:visible').count()) await p.locator('#mobileWebsiteTab').click();
+      await p.locator('#wahAnalytics:visible, #deskAnalytics:visible').first().click();
+      await p.waitForFunction(() => document.getElementById('anDevices').textContent);
+      const text = async id => (await p.locator(id).textContent()).replace(/\s+/g, ' ');
+      if (viewport.width > 1000) { assert.equal(await text('#anDevices'), 'Mobile75% · 3Desktop25% · 1'); assert.match(await text('#anClicks'), /Phone calls2Emails4WhatsApp0/); if (process.env.SHOT) await p.locator('#analyticsPanel').screenshot({ path: process.env.SHOT + '/analytics.png' }); days = days.map(({ devices, ...d }) => d); }
+      else assert.match(await text('#anDevices'), /from their next visits/, 'older days without device numbers');
+      assert.deepEqual(t.errors, []); await t.context.close();
+    }
+  },
   async 'US checkout shows dollars'() {
     const t = await open('/checkout?plan=pro&slug=shop&billing=monthly&addon_booking=1', { country: 'US' });
     await t.page.waitForFunction(() => document.getElementById('annual-save').textContent.includes('$36'));

@@ -8,7 +8,7 @@ settings:
     DEVELOPMENT_TEAM: 4Z55M8K597
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "2.0.0"
-    CURRENT_PROJECT_VERSION: "1"
+    CURRENT_PROJECT_VERSION: "2"
 targets:
   BrightSite:
     type: application

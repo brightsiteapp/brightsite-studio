@@ -41,7 +41,8 @@ enum Demo {
                 let date = String(ISO8601DateFormatter().string(from: .now.addingTimeInterval(Double(i - 6) * 86400)).prefix(10))
                 let pages: JSON = ["/": ["views": 6 + i], "/prices": ["views": 3]]
                 let clicks: JSON = ["phone": i % 3, "directions": 1]
-                days.append(["date": date, "views": 9 + i * 4, "visitors": [4, 7, 5, 9, 12, 8, 14][i], "pages": pages, "clicks": clicks, "forms": i == 4 ? 2 : 0])
+                let devices: JSON = ["mobile": [3, 5, 4, 6, 9, 5, 10][i], "desktop": [1, 2, 1, 3, 3, 3, 4][i]]
+                days.append(["date": date, "views": 9 + i * 4, "visitors": [4, 7, 5, 9, 12, 8, 14][i], "pages": pages, "clicks": clicks, "devices": devices, "forms": i == 4 ? 2 : 0])
             }
             out = ["days": days] as JSON
         }
@@ -215,6 +216,7 @@ m.tab = .accounts; m.paths[.accounts] = [Route(id: "sisko-hair", section: s)]; a
         row["planActive"] = true; await store.refresh(); check("paid but off shows Offline", store.stage == .offline)
         try? await store.setLive(true); check("goes live", store.stage == .live && row["published"] as? Bool == true); await snap("11-live", wait: 3)
         store.tab = .account; await snap("12-account")
+        let stats = UIHostingController(rootView: StatsSheet().environment(store)); stats.modalPresentationStyle = .fullScreen; top?.present(stats, animated: false); await snap("13-analytics", wait: 2.5); stats.dismiss(animated: false)
         store.api.signOut(); check("logging out clears everything", store.screen == .login && store.slug.isEmpty && store.form == Form())
         try? (checks + [""] + calls).joined(separator: "\n").write(toFile: (folder ?? "") + "/checks.txt", atomically: true, encoding: .utf8)
         exit(0)

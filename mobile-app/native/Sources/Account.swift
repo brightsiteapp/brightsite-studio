@@ -104,6 +104,7 @@ struct StatsSheet: View {
     @State private var days: [DayStat] = []
     @State private var pages: [(String, Int)] = []
     @State private var actions: [(String, String, Int)] = []
+    @State private var devices: [(String, String, Int)] = []
     @State private var state = "loading"
     @State private var grown = false
     private var visitors: Int { days.map(\.visitors).reduce(0, +) }
@@ -121,6 +122,7 @@ struct StatsSheet: View {
                     }
                     .chartYScale(domain: 0...max(4, days.map(\.visitors).max() ?? 0)).frame(height: 210).card(16)
                     .overlay { if state == "ready" && visitors == 0 { Text("No visitors yet").font(.bright(15, .semibold)).foregroundStyle(Color.soft) } }
+                    if !devices.isEmpty { list("Mobile or desktop") { ForEach(devices, id: \.0) { d in line(d.0, d.1, d.2, share: Double(d.2) / Double(max(1, devices.map(\.2).reduce(0, +)))) } } }
                     if !actions.isEmpty { list("What visitors did") { ForEach(actions, id: \.0) { a in line(a.0, a.1, a.2) } } }
                     if !pages.isEmpty { list("Most viewed pages") { ForEach(pages, id: \.0) { p in line(p.0 == "/" ? "Home" : p.0, "doc.fill", p.1) } } }
                 }.padding(20)
@@ -137,17 +139,18 @@ struct StatsSheet: View {
     private func list(_ title: String, @ViewBuilder _ rows: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 12) { Text(title).font(.bright(17, .bold)).foregroundStyle(Color.ink); rows() }.card(16)
     }
-    private func line(_ title: String, _ icon: String, _ n: Int) -> some View {
-        HStack { Image(systemName: icon).foregroundStyle(Color.brand).frame(width: 24); Text(title).lineLimit(1); Spacer(); Text("\(n)").fontWeight(.bold) }.font(.bright(15)).foregroundStyle(Color.ink)
+    private func line(_ title: String, _ icon: String, _ n: Int, share: Double? = nil) -> some View {
+        HStack { Image(systemName: icon).foregroundStyle(Color.brand).frame(width: 24); Text(title).lineLimit(1); Spacer(); if let share { Text(share, format: .percent.precision(.fractionLength(0))).foregroundStyle(Color.soft) }; Text("\(n)").fontWeight(.bold) }.font(.bright(15)).foregroundStyle(Color.ink)
     }
     private func load() async {
         do {
             let rows = try await store.api.stats(store.slug, days: range)
             func n(_ v: Any?) -> Int { (v as? NSNumber)?.intValue ?? 0 }
-            var paths: [String: Int] = [:], clicks: [String: Int] = [:], forms = 0
+            var paths: [String: Int] = [:], clicks: [String: Int] = [:], kinds: [String: Int] = [:], forms = 0
             let parsed: [DayStat] = rows.enumerated().compactMap { i, r in
                 for (k, v) in r["pages"] as? JSON ?? [:] { paths[k, default: 0] += n((v as? JSON)?["views"] ?? v) }
                 for (k, v) in r["clicks"] as? JSON ?? [:] { clicks[k, default: 0] += n(v) }
+                for (k, v) in r["devices"] as? JSON ?? [:] { kinds[k, default: 0] += n(v) }
                 forms += n(r["forms"])
                 guard let s = (r["date"] ?? r["day"]) as? String, let d = try? Date(s.prefix(10) + "T12:00:00Z", strategy: .iso8601) else { return nil }
                 return DayStat(id: i, date: d, views: n(r["views"]), visitors: n(r["visitors"]))
@@ -157,6 +160,7 @@ struct StatsSheet: View {
             withAnimation(.pop) {
                 days = parsed; state = "ready"
                 pages = paths.sorted { $0.value > $1.value }.prefix(5).map { ($0.key, $0.value) }
+                devices = kinds.isEmpty ? [] : [("Mobile", "iphone", kinds["mobile"] ?? 0), ("Desktop", "desktopcomputer", kinds["desktop"] ?? 0)]
                 actions = names.compactMap { k in (clicks[k.0] ?? 0) > 0 ? (k.1, k.2, clicks[k.0]!) : nil } + (forms > 0 ? [("Sent your contact form", "paperplane.fill", forms)] : [])
             }
             withAnimation(.bouncy(duration: 0.8)) { grown = true }

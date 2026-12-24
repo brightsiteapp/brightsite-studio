@@ -1188,6 +1188,7 @@
         <p class="an-empty" id="anNote" hidden></p>
       </div>
       <div class="info-card"><h2>Pages</h2><div id="anPages"></div></div>
+      <div class="info-card"><h2>Mobile or desktop</h2><div id="anDevices"></div></div>
       <div class="info-card"><h2>Contact clicks</h2><div id="anClicks"></div></div>
       <div class="info-card"><h2>Contact form</h2><div class="an-form"><b id="anForms">0</b><span id="anFormsLabel">sends</span></div><p class="an-empty">Counted each time the form's send button is pressed.</p></div>
       <p class="info-hint">Counts real people viewing your pages, not search-engine bots. Figures start from when your site went live and can take a moment to update.</p>
@@ -1772,8 +1773,9 @@
   }
 
   function renderAnalyticsDetail(days) {
-    var pages = {}, clicks = {}, forms = 0;
+    var pages = {}, clicks = {}, devices = {}, forms = 0;
     days.forEach(function(d) {
+      Object.keys(d.devices || {}).forEach(function(k) { devices[k] = (devices[k] || 0) + d.devices[k]; });
       Object.keys(d.pages || {}).forEach(function(p) { var t = pages[p] || (pages[p] = { views: 0, seconds: 0, timed: 0 }); var v = d.pages[p]; t.views += v.views || 0; t.seconds += v.seconds || 0; t.timed += v.timed || 0; });
       Object.keys(d.clicks || {}).forEach(function(k) { clicks[k] = (clicks[k] || 0) + (d.clicks[k] || 0); });
       forms += d.forms || 0;
@@ -1786,6 +1788,9 @@
     document.getElementById('anPages').innerHTML = (best ? '<p class="an-best">Most time on ' + esc(name(best.path)) + ' · avg ' + fmt(best.avg) + '</p>' : '')
       + (list.length ? list.slice(0, 8).map(function(x) { return '<div class="an-row"><span>' + esc(name(x.path)) + '</span><span>' + x.views + ' view' + (x.views === 1 ? '' : 's') + (x.timed ? ' · ' + fmt(x.avg) : '') + '</span></div>'; }).join('')
         : '<p class="an-empty">Page and time-on-page data appears as people browse the site.</p>');
+    var seen = (devices.mobile || 0) + (devices.desktop || 0);
+    document.getElementById('anDevices').innerHTML = seen ? [['mobile', 'Mobile'], ['desktop', 'Desktop']].map(function(l) { return '<div class="an-row"><span>' + l[1] + '</span><span><b>' + Math.round((devices[l[0]] || 0) / seen * 100) + '%</b> · ' + (devices[l[0]] || 0) + '</span></div>'; }).join('')
+      : '<p class="an-empty">Shows how many people use a phone or a computer, from their next visits.</p>';
     var labels = [['phone', 'Phone calls'], ['email', 'Emails'], ['whatsapp', 'WhatsApp'], ['directions', 'Directions'], ['social', 'Social links']];
     document.getElementById('anClicks').innerHTML = labels.map(function(l) { return '<div class="an-row"><span>' + l[1] + '</span><span><b>' + (clicks[l[0]] || 0) + '</b></span></div>'; }).join('');
     document.getElementById('anForms').textContent = forms;

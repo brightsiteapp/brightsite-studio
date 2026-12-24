@@ -141,6 +141,9 @@ const NOT_LIVE_PAGE = '<!doctype html><meta charset="utf-8"><meta name="viewport
 // ---- Analytics: one small JSON object per site per day at stats/<slug>/<YYYY-MM-DD> ----
 const BOT_RE = /bot|crawl|spider|slurp|preview|fetch|monitor|curl|wget|python|headless|lighthouse|facebookexternalhit|whatsapp|telegram|discord/i;
 
+// Phones and tablets count as mobile. iPads that ask for the desktop site look like a Mac, so they count as desktop.
+function deviceKind(ua) { return /Mobi|Android|iPhone|iPad|iPod|Tablet|Silk|Kindle/i.test(ua) ? 'mobile' : 'desktop'; }
+
 function dayKey(d) { return d.toISOString().slice(0, 10); }
 
 async function sha1Short(text) {
@@ -179,7 +182,12 @@ async function recordHit(env, slug, request, rel) {
     await bumpStats(env, slug, stats => {
       stats.views = (stats.views || 0) + 1;
       stats.visitors = stats.visitors || [];
-      if (stats.visitors.length < 20000 && !stats.visitors.includes(visitor)) stats.visitors.push(visitor);
+      if (stats.visitors.length < 20000 && !stats.visitors.includes(visitor)) {
+        stats.visitors.push(visitor);
+        const kind = deviceKind(ua);
+        stats.devices = stats.devices || {};
+        stats.devices[kind] = (stats.devices[kind] || 0) + 1;
+      }
       const pg = stats.pages[page] || (stats.pages[page] = { views: 0, seconds: 0, timed: 0 });
       pg.views += 1;
     });
@@ -231,7 +239,7 @@ function trackerScript(slug, basePath) {
 }
 
 function dayRow(date, rec) {
-  return { date, views: rec ? rec.views || 0 : 0, visitors: rec && rec.visitors ? rec.visitors.length : 0, pages: rec ? rec.pages || {} : {}, clicks: rec ? rec.clicks || {} : {}, forms: rec ? rec.forms || 0 : 0 };
+  return { date, views: rec ? rec.views || 0 : 0, visitors: rec && rec.visitors ? rec.visitors.length : 0, pages: rec ? rec.pages || {} : {}, clicks: rec ? rec.clicks || {} : {}, devices: rec ? rec.devices || {} : {}, forms: rec ? rec.forms || 0 : 0 };
 }
 
 async function readStats(env, slug, days) {
