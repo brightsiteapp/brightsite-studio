@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 
-// Customer and admin emails, sent through Resend. Never throws: an email problem must not break
-// a payment or an upload. Returns true when Resend accepted it.
-const FROM = 'Tom at BrightSite <tom@brightsite.app>';
+// Customer and admin emails, sent by notify-lead-worker (it holds the Resend key for brightsite.app).
+// Never throws: an email problem must not break a payment or an upload. Returns true when accepted.
+const SEND_URL = 'https://brightsite-notify-lead.notify-lead-worker.workers.dev/send-email';
 const ALERT_TO = 'brightsiteapp@gmail.com';
 export const DASHBOARD = 'https://brightsite.app/account/dashboard';
 
@@ -22,15 +22,14 @@ export function renderEmail({ heading, paragraphs, button, unsubscribe }) {
 }
 
 export async function sendEmail({ to, subject, key, headers, ...content }) {
-  if (!process.env.RESEND_API_KEY || !to) return false;
+  if (!process.env.STRIPE_SECRET_KEY || !to) return false;
   const lines = [content.heading, ...content.paragraphs, content.button && `${content.button.label}: ${content.button.url}`,
     'Just reply to this email if you need anything.', content.unsubscribe && `Stop these reminders: ${content.unsubscribe}`];
   try {
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.RESEND_API_KEY}`, ...(key ? { 'Idempotency-Key': key } : {}) },
-      body: JSON.stringify({ from: FROM, reply_to: 'tom@brightsite.app', to: [to], subject, html: renderEmail(content), text: lines.filter(Boolean).join('\n\n'), ...(headers ? { headers } : {}) }),
-    });
+    const body = JSON.stringify({ to, subject, html: renderEmail(content), text: lines.filter(Boolean).join('\n\n'), key, headers });
+    const t = Math.floor(Date.now() / 1000);
+    const v1 = crypto.createHmac('sha256', `brightsite-email:${process.env.STRIPE_SECRET_KEY}`).update(`${t}.${body}`).digest('hex');
+    const res = await fetch(SEND_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-BrightSite-Signature': `t=${t},v1=${v1}` }, body });
     if (!res.ok) console.error('Email failed:', res.status, (await res.text()).slice(0, 200));
     return res.ok;
   } catch (err) { console.error('Email failed:', err.message); return false; }

@@ -25,7 +25,7 @@ globalThis.fetch = async (input, init = {}) => {
   if (url.includes('/zones?')) return reply({ success: true, result: [{ id: 'z' }] });
   if (url.includes('/workers/domains')) return reply({ success: true, result: {} });
   if (url.includes('/publish')) return reply({ live: true, url: 'https://sites.brightsite.app/shop' });
-  if (url.includes('exp.host')) return reply({});
+  if (url.includes('exp.host') || url.endsWith('/send-email')) return reply({});
   throw new Error('Unexpected request ' + url);
 };
 // Stripe's SDK uses node's https, so stand in for the few calls the webhook makes.

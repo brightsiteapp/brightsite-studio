@@ -1,11 +1,15 @@
 // Checks who gets reminder emails, the stop link, alerts and lost-payment detection. Nothing is really sent.
 import assert from 'node:assert/strict';
-Object.assign(process.env, { RESEND_API_KEY: 'x', CRON_SECRET: 'secret', SUPABASE_URL: 'http://db.test', SUPABASE_SERVICE_ROLE_KEY: 'k' });
+Object.assign(process.env, { STRIPE_SECRET_KEY: 'sk_test_x', CRON_SECRET: 'secret', SUPABASE_URL: 'http://db.test', SUPABASE_SERVICE_ROLE_KEY: 'k' });
 const ID = '11111111-1111-4111-8111-111111111111';
+const { default: worker } = await import('data:text/javascript;base64,' + (await import('node:fs')).readFileSync(new URL('../notify-lead-worker/src/index.js', import.meta.url)).toString('base64'));
+const workerEnv = { STRIPE_SECRET_KEY: 'sk_test_x', RESEND_API_KEY: 'x' };
 let sent = [], meta = {}, resendOk = true;
 globalThis.fetch = async (input, init = {}) => {
   const url = String(input.url || input);
   const reply = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
+  // website emails go through the real worker code
+  if (url.endsWith('.workers.dev/send-email')) return worker.fetch(new Request(url, init), workerEnv);
   if (url.includes('api.resend.com')) { if (resendOk) sent.push({ ...JSON.parse(init.body), key: init.headers['Idempotency-Key'] }); return reply({}, resendOk ? 200 : 500); }
   if (url.includes('/auth/v1/admin/users/')) { if (init.method === 'PUT') meta = JSON.parse(init.body).app_metadata; return reply({ id: ID, email: 'a@shop.com', app_metadata: meta }); }
   throw new Error('Unexpected request ' + url);
@@ -49,6 +53,9 @@ sent = []; await alertAdmin('x', 'Problem', 'Details'); assert.deepEqual(sent[0]
 sent = []; assert.equal(await emailCustomer(supabaseAdmin(), ID, CUSTOMER_EMAILS.preview('<b>Shop')), true);
 assert.deepEqual(sent[0].to, ['a@shop.com']); assert.ok(!sent[0].html.includes('<b>Shop'), 'names are escaped');
 assert.equal(CUSTOMER_EMAILS.live('S', 'javascript:x').button.url.startsWith('https://brightsite.app'), true);
+sent = []; workerEnv.STRIPE_SECRET_KEY = 'different'; assert.equal(await alertAdmin('z', 'P', 'D'), false, 'wrong signature refused'); workerEnv.STRIPE_SECRET_KEY = 'sk_test_x';
+for (const sig of [undefined, 't=1,v1=00']) assert.equal((await worker.fetch(new Request('https://w.test/send-email', { method: 'POST', body: '{"to":"x@y.com"}', headers: sig ? { 'X-BrightSite-Signature': sig } : {} }), workerEnv)).status, 401);
+assert.equal(sent.length, 0, 'strangers cannot send email');
 resendOk = false; assert.equal(await alertAdmin('y', 'P', 'D'), false, 'email trouble never throws');
 
 const subs = [['ok', 's1'], ['off', 's2'], ['gone', 's3'], ['other', 's4']].map(([slug, id]) => ({ id, metadata: { slug } })).concat([{ id: 's5', metadata: {} }, { id: 's6', metadata: { slug: 'off', addon: 'x' } }]);

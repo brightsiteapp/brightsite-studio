@@ -217,6 +217,21 @@ async function verifyStripeSignature(rawBody, signature, secret) {
   return signatures.some(candidate => sameSignature(candidate, digest));
 }
 
+// Emails from the website's own server (api/_lib/email.js). Signed with a secret only the two
+// servers hold, so nobody else can send mail as BrightSite through this public address.
+async function handleServerEmail(req, env) {
+  const raw = await req.text();
+  const ok = env.STRIPE_SECRET_KEY && await verifyStripeSignature(raw, req.headers.get('X-BrightSite-Signature'), `brightsite-email:${env.STRIPE_SECRET_KEY}`);
+  if (!ok) return Response.json({ error: 'Not allowed' }, { status: 401 });
+  const { to, subject, html, text, key, headers } = JSON.parse(raw);
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.RESEND_API_KEY}`, ...(key ? { 'Idempotency-Key': key } : {}) },
+    body: JSON.stringify({ from: 'Tom at BrightSite <tom@brightsite.app>', reply_to: 'tom@brightsite.app', to: [to], subject, html, text, ...(headers ? { headers } : {}) }),
+  });
+  return new Response(await res.text(), { status: res.status, headers: { 'Content-Type': 'application/json' } });
+}
+
 async function sendCancellationEmail(env, subscription) {
   // Email sending disabled — re-enable when ready
 }
@@ -265,6 +280,11 @@ export default {
         console.error('stripe webhook failed:', error);
         return Response.json({ error: 'Could not process Stripe webhook.' }, { status: 500 });
       }
+    }
+
+    if (url.pathname === '/send-email') {
+      try { return await handleServerEmail(req, env); }
+      catch (error) { console.error('send-email failed:', error); return Response.json({ error: 'Could not send' }, { status: 502 }); }
     }
 
     if (url.pathname === '/billing-portal') {
