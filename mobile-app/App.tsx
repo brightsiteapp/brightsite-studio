@@ -1035,7 +1035,7 @@ function DashboardHome({ tab, setTab, data, domain, suffix, services, hours, con
     : isBuilding ? { label: 'Being built', color: C.warning, bg: C.warningSoft }
     : isPublishing ? { label: 'Publishing...', color: C.primary, bg: C.primarySoft }
     : isPaying ? { label: 'Offline', color: '#5B656D', bg: 'rgba(138,148,156,.16)' }
-    : { label: 'Ready to publish', color: C.primary, bg: C.primarySoft };
+    : { label: 'Preview ready', color: C.primary, bg: C.primarySoft };
   const confirmOffline = () => Alert.alert('Take your website offline?', 'Visitors won’t be able to see it until you put it live again. Your plan and content stay as they are.', [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Take offline', style: 'destructive', onPress: () => onTakeOffline?.() },
