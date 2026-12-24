@@ -48,8 +48,10 @@ export async function sendEmail({ to, subject, key, headers, ...content }) {
 // Emails whoever owns the business, at the address they log in with.
 export async function emailCustomer(supabase, userId, content) {
   if (!userId) return false;
-  const { data } = await supabase.auth.admin.getUserById(userId);
-  return sendEmail({ to: data?.user?.email, ...content });
+  try {
+    const { data } = await supabase.auth.admin.getUserById(userId);
+    return await sendEmail({ to: data?.user?.email, ...content });
+  } catch (err) { console.error('Email failed:', err.message); return false; }
 }
 
 export const CUSTOMER_EMAILS = {
@@ -60,6 +62,23 @@ export const CUSTOMER_EMAILS = {
   live: (name, url) => ({ subject: 'Your website is live', heading: `${name || 'Your website'} is live`,
     paragraphs: ['Your website is online and ready to share. Send it to your customers and add it to your Google and social pages.'], button: { label: 'See my website', url: /^https:\/\//.test(url || '') ? url : DASHBOARD } }),
 };
+
+// One email per conversation every 10 minutes, so a burst of messages doesn't become a burst of emails.
+const burst = () => Math.floor(Date.now() / 6e5);
+const ADMIN_URL = 'https://brightsite.app/account/admin';
+
+export async function emailCustomerReply(supabase, slug, userId, text) {
+  return emailCustomer(supabase, userId, { key: `reply-${slug}-${burst()}`, subject: 'New message from Tom at BrightSite', heading: 'Tom sent you a message',
+    paragraphs: [text || 'Open your dashboard to read it.'], button: { label: 'Read and reply', url: DASHBOARD } });
+}
+export async function emailAdminMessage(slug, name, text) {
+  return sendEmail({ to: ALERT_TO, key: `message-${slug}-${burst()}`, subject: `💬 ${name} sent you a message`, heading: `${name} sent you a message`,
+    paragraphs: [text || 'Open admin to read it.', 'Reply from admin, not from this email, so they get it.'], button: { label: 'Open admin', url: ADMIN_URL } });
+}
+export async function emailAdminInfoSent(slug, name, person, email) {
+  return sendEmail({ to: ALERT_TO, key: `info-${slug}-${new Date().toISOString().slice(0, 10)}`, subject: `🆕 ${name} sent their info`, heading: `${name} is ready to build`,
+    paragraphs: [`${person || 'They'} sent everything over, so you can start on their website.`, `Email: ${email}`], button: { label: 'Open admin', url: ADMIN_URL } });
+}
 
 // Tells Tom when something behind the scenes has gone wrong. One email per problem per day.
 export async function alertAdmin(key, title, detail) {

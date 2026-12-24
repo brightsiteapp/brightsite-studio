@@ -1712,7 +1712,7 @@ function sendAdminReply() {
       if (!r.ok) return r.text().then(function(t) { throw new Error('HTTP ' + r.status + ': ' + t); });
       input.value = '';
       input.style.height = '';
-      pushToBusiness(threadId, 'New message from Tom', body.length > 140 ? body.slice(0, 137) + '…' : body);
+      adminApi({ action: 'push-customer', slug: threadId, text: body }).catch(function(err) { console.warn('[notify] customer not told', err); });
       return loadAdminMessages().then(function() { markThreadSeen(threadId); renderThread(true); renderClientList(); updateAdminDot(); });
     })
     .catch(function(e) { alert('Message not sent: ' + e.message); })

@@ -2,7 +2,7 @@ import { supabaseAdmin } from './_lib/supabase-admin.js';
 import { connectAnyDomain, normaliseDomain, setSiteLive } from './_lib/activate.js';
 import Stripe from 'stripe';
 import { notifyBusiness, notifyAdmins } from './_lib/push.js';
-import { emailCustomer, CUSTOMER_EMAILS } from './_lib/email.js';
+import { emailCustomer, emailCustomerReply, emailAdminMessage, CUSTOMER_EMAILS } from './_lib/email.js';
 import { updateAddons } from './_lib/addon-subscriptions.js';
 const ACCOUNTS_SUPABASE_URL = 'https://vlisyfshmxdsjuybirxe.supabase.co';
 const ACCOUNTS_SUPABASE_ANON_KEY = 'sb_publishable_gYdn5HCo63B0qZj3tG-7ow_myAMHeEB';
@@ -364,7 +364,10 @@ async function adminAction(request, response, body) {
 
   if (body.action === 'push-customer') {
     const text = String(body.text || '').slice(0, 140);
-    await notifyBusiness(slug, { title: 'New message from Tom', body: text || 'Tap to read it.' });
+    await Promise.all([
+      notifyBusiness(slug, { title: 'New message from Tom', body: text || 'Tap to read it.' }),
+      emailCustomerReply(supabase, slug, row.user_id, String(body.text || '').slice(0, 2000)),
+    ]);
     return json(response, 200, { ok: true });
   }
 
@@ -412,7 +415,7 @@ async function notifyAdminFromCustomer(request, response, body) {
   if (!row || row.user_id !== user.id) return json(response, 403, { error: 'Forbidden' });
   const name = row.name || row.data?.raw?.name || slug;
   const text = String(body.text || '').slice(0, 140);
-  if (body.kind === 'message') await notifyAdmins(`💬 ${name}`, text || 'Sent you a message', slug);
+  if (body.kind === 'message') await Promise.all([notifyAdmins(`💬 ${name}`, text || 'Sent you a message', slug), emailAdminMessage(slug, name, String(body.text || '').slice(0, 2000))]);
   else if (body.kind === 'offline') await notifyAdmins(`${name} went offline`, 'They took their website offline.', slug);
   else if (body.kind === 'online') await notifyAdmins(`${name} is back online`, 'They put their website back online.', slug);
   else return json(response, 400, { error: 'Unknown notification' });

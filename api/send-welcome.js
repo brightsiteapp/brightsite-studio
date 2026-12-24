@@ -1,4 +1,5 @@
 import { notifyAdmins } from './_lib/push.js';
+import { emailAdminInfoSent } from './_lib/email.js';
 import { supabaseAdmin } from './_lib/supabase-admin.js';
 const SUPABASE_URL = 'https://vlisyfshmxdsjuybirxe.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_gYdn5HCo63B0qZj3tG-7ow_myAMHeEB';
@@ -65,6 +66,10 @@ export default async function handler(request, response) {
     ? `Hey ${firstName}, welcome to BrightSite! I'm Tom, your designer.\n\n• I'm building your website now\n• You'll get a notification when it's ready to review\n• If I need anything else to build it, I'll message you here\n• Got ideas or requests? Send them here as notes anytime`
     : `Hey ${firstName}, welcome to BrightSite! I'm Tom, your support.\n\n• Your design is saved and ready\n• Hit Make Live whenever you want it online\n• You'll get a notification if I need anything from you\n• Got ideas or requests? Send them here as notes anytime`;
 
+  const bizName = existingData.raw?.name || existingData.name || slug;
+  // Before the check below, so Tom still hears about it if they've already chatted.
+  if (isDesigner) await emailAdminInfoSent(slug, bizName, fullName || existingData.fullName || '', user.email);
+
   // Check if welcome already sent (idempotency) — using user's token, RLS allows reading own messages
   const existCheck = await fetch(
     `${SUPABASE_URL}/rest/v1/messages?business_id=eq.${encodeURIComponent(slug)}&sender=eq.admin&select=id&limit=1`,
@@ -108,7 +113,6 @@ export default async function handler(request, response) {
     }).catch(() => {});
   }
 
-  const bizName = existingData.raw?.name || existingData.name || slug;
   await notifyAdmins(isDesigner ? `🆕 ${bizName} sent their info` : `🆕 New client: ${bizName}`, isDesigner ? `${fullName || firstName} is ready for you to build their website.` : `${fullName || firstName} signed up.`, slug);
 
   return response.status(200).json({ ok: true });

@@ -8,7 +8,7 @@
     "test:templates": "node tests/template-matrix.mjs",
     "test:account": "node tests/account-smoke.mjs",
     "test:payments": "node tests/payment-webhook.mjs",
-    "test:emails": "node tests/emails.mjs"
+    "test:emails": "node tests/emails.mjs && node tests/chat-emails.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",
