@@ -33,42 +33,36 @@ struct HomeView: View {
 
 struct WebsiteTab: View {
     @Environment(Store.self) private var store
-    @Environment(\.openURL) private var openURL
     @State private var open: Step?
-    @State private var stats = false
-    @State private var asking = false
     @State private var busy = false
     @State private var note = ""
     @Namespace private var zoom
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    HStack(alignment: .center) {
-                        Text(store.form.name.isEmpty ? "Your website" : store.form.name).font(.bright(28, .heavy)).foregroundStyle(Color.ink).lineLimit(2).minimumScaleFactor(0.7)
-                        Spacer(minLength: 10)
-                        StagePill(stage: store.stage)
-                    }.padding(.top, 8)
-                    if store.needsSending { sendCard.transition(.scale(scale: 0.9).combined(with: .opacity)) }
-                    if let url = store.previewURL { SiteCard(url: url, live: store.live).transition(.scale(scale: 0.9).combined(with: .opacity)) }
-                    else if store.sent { buildingCard }
-                    if store.previewURL != nil { controls }
-                    if !note.isEmpty { Text(note).font(.bright(14, .semibold)).foregroundStyle(Color.danger) }
-                    SectionList(title: "Your details", open: $open, zoom: zoom)
-                }
-                .padding(.horizontal, 20).padding(.bottom, 30)
-            }
-            .background(Backdrop())
-            .refreshable { await store.refresh() }
-            .toolbar(.hidden, for: .navigationBar)
-            .sheet(item: $open) { SectionSheet(step: $0).environment(store).presentationCornerRadius(32).navigationTransition(.zoom(sourceID: $0, in: zoom)) }
-            .sheet(isPresented: $stats) { StatsSheet().environment(store).presentationDetents([.large]).presentationCornerRadius(32) }
-            .confirmationDialog("Take your website offline?", isPresented: $asking, titleVisibility: .visible) {
-                Button("Take offline", role: .destructive) { toggle(false) }
-            } message: { Text("Visitors won’t be able to see it until you put it back online.") }
-            .sensoryFeedback(.success, trigger: store.live) { $1 }
+        VStack(spacing: 14) {
+            HStack {
+                Image("Logo").resizable().scaledToFit().frame(width: 150).accessibilityLabel("BrightSite")
+                Spacer(minLength: 10)
+                StagePill(stage: store.stage)
+            }.padding(.horizontal, 20).padding(.top, 8)
+            // Until the details are sent there's no website to look at, so the list is the page. After that it's the preview.
+            if store.needsSending { details.transition(.blurReplace) } else { SiteStage().transition(.blurReplace) }
         }
+        .background(Backdrop())
+        .sheet(item: $open) { SectionSheet(step: $0).environment(store).presentationCornerRadius(32).navigationTransition(.zoom(sourceID: $0, in: zoom)) }
+        .task {
+            while !Task.isCancelled { try? await Task.sleep(for: .seconds(20)); if !Task.isCancelled { await store.refresh() } }
+        }
+    }
+
+    private var details: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                sendCard
+                if !note.isEmpty { Text(note).font(.bright(14, .semibold)).foregroundStyle(Color.danger) }
+                SectionList(title: "Your details", open: $open, zoom: zoom)
+            }.padding(.horizontal, 20).padding(.bottom, 30)
+        }.refreshable { await store.refresh() }
     }
 
     private var sendCard: some View {
@@ -99,35 +93,166 @@ struct WebsiteTab: View {
         .shadow(color: .brandDeep.opacity(0.28), radius: 18, y: 10)
     }
 
-    private var buildingCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Image(systemName: "hammer.fill").font(.system(size: 28)).foregroundStyle(Stage.building.color).symbolEffect(.wiggle, options: .repeat(.periodic(delay: 3)))
-            Text("Your website is being built").font(.bright(21, .heavy)).foregroundStyle(Color.ink)
-            Text("We’ll email you when it’s ready to review. You can still add to your details below.").font(.bright(15)).foregroundStyle(Color.soft)
-        }.card(20)
-    }
-
-    private var controls: some View {
-        VStack(spacing: 12) {
-            if store.live {
-                HStack(spacing: 12) {
-                    SoftButton(title: "Analytics", icon: "chart.bar.fill") { stats = true }
-                    SoftButton(title: busy ? "One moment…" : "Take offline", icon: "pause.fill") { asking = true }.disabled(busy)
-                }
-            } else if store.paying {
-                BigButton(title: "Put my website online", icon: "bolt.fill", busy: busy) { toggle(true) }
-            }
-            SoftButton(title: "Ask for a change", icon: "pencil") { withAnimation(.bouncy) { store.tab = .messages } }
-        }
-    }
-
     private func send() {
         busy = true; note = ""
         Task { defer { busy = false }; do { try await store.sendToDesigner() } catch { note = "That didn’t send. Check your connection and try again." } }
     }
+}
+
+/// The website itself: one row of buttons and a phone or desktop preview that fits the screen, so the page never scrolls.
+/// Laid out like the web dashboard, and shared by customers and the admin.
+struct SiteStage: View {
+    @Environment(Store.self) private var store
+    @Environment(\.openURL) private var openURL
+    @State private var desktop = false
+    @State private var editing = false
+    @State private var stats = false
+    @State private var asking = false
+    @State private var busy = false
+    @State private var note = ""
+    @Namespace private var pick
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 8) {
+                mainButton
+                Spacer(minLength: 0)
+                HStack(spacing: 0) { size("iphone", "Phone view", false); size("desktopcomputer", "Desktop view", true) }
+                    .padding(3).background(Color.ink.opacity(0.07), in: .rect(cornerRadius: 14, style: .continuous))
+                Spacer(minLength: 0)
+                Button { stats = true } label: { Image(systemName: "chart.bar.fill").foregroundStyle(Color.brand).frame(width: 44, height: 44).background(Color.ink.opacity(0.07), in: .rect(cornerRadius: 13, style: .continuous)) }
+                    .buttonStyle(.bouncy).disabled(!canSeeStats).opacity(canSeeStats ? 1 : 0.4).accessibilityLabel("Analytics")
+                Button { editing = true } label: { Label("Edit", systemImage: "square.and.pencil").foregroundStyle(Color.ink).padding(.horizontal, 12).frame(minHeight: 44).background(Color.ink.opacity(0.07), in: .rect(cornerRadius: 13, style: .continuous)) }.buttonStyle(.bouncy)
+            }.font(.bright(15, .bold)).lineLimit(1).dynamicTypeSize(...DynamicTypeSize.large)
+            HStack {
+                if store.isClient { StagePill(stage: store.stage) }
+                else { Text("Welcome, \(store.firstName)").font(.bright(17, .heavy)).foregroundStyle(Color.brand).lineLimit(1) }
+                Spacer()
+                if let url = store.previewURL {
+                    Button { openURL(url) } label: { Label("Open", systemImage: "arrow.up.right").font(.bright(14, .bold)).foregroundStyle(Color.ink).padding(.horizontal, 14).frame(minHeight: 40).background(.white, in: .rect(cornerRadius: 12, style: .continuous)).shadow(color: .ink.opacity(0.06), radius: 6, y: 3) }.buttonStyle(.bouncy)
+                }
+            }.frame(minHeight: 40)
+            if !note.isEmpty { Text(note).font(.bright(14, .semibold)).foregroundStyle(Color.danger) }
+            GeometryReader { g in
+                Group {
+                    if desktop { browser(g.size).transition(.scale(scale: 0.85).combined(with: .opacity)) }
+                    else { phone(g.size).transition(.scale(scale: 0.85).combined(with: .opacity)) }
+                }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: desktop ? .top : .center)
+            }
+        }
+        .padding(.horizontal, 20).padding(.bottom, 16)
+        .sheet(isPresented: $editing) { EditSheet().environment(store).presentationCornerRadius(32) }
+        .sheet(isPresented: $stats) { StatsSheet().environment(store).presentationDetents([.large]).presentationCornerRadius(32) }
+        .confirmationDialog("Take your website offline?", isPresented: $asking, titleVisibility: .visible) {
+            Button("Take offline", role: .destructive) { toggle(false) }
+        } message: { Text("Visitors won’t be able to see it until you put it back online.") }
+        .sensoryFeedback(.success, trigger: store.live) { $1 }
+        .sensoryFeedback(.selection, trigger: desktop)
+    }
+
+    private var canSeeStats: Bool { store.live || store.isClient }
+
+    @ViewBuilder private var mainButton: some View {
+        if store.isClient {
+            pill("Upload", filled: true) {
+                var u = URLComponents(string: "https://brightsite.app/account/admin.html")!
+                u.queryItems = [.init(name: "client", value: store.slug), .init(name: "upload", value: "1")]
+                openURL(u.url!)
+            }.accessibilityLabel("Upload their website")
+        } else if store.live { pill("Take Offline", filled: false) { asking = true } }
+        else { pill("Make Live", filled: true) { if store.paying { toggle(true) } else { dashboard() } }.disabled(store.previewURL == nil).opacity(store.previewURL == nil ? 0.45 : 1) }
+    }
+    private func pill(_ title: String, filled: Bool, _ tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
+            Text(title).opacity(busy ? 0 : 1).overlay { if busy { ProgressView().tint(filled ? .white : .brand) } }
+                .foregroundStyle(filled ? .white : Color.soft).padding(.horizontal, 14).frame(minHeight: 44)
+                .background(filled ? AnyShapeStyle(Color.brand.gradient) : AnyShapeStyle(.white), in: .capsule)
+        }.buttonStyle(.bouncy).disabled(busy)
+    }
+    private func size(_ icon: String, _ label: String, _ value: Bool) -> some View {
+        Button { withAnimation(.bouncy) { desktop = value } } label: {
+            Image(systemName: icon).foregroundStyle(desktop == value ? Color.ink : Color.soft).frame(width: 38, height: 38)
+                .background { if desktop == value { RoundedRectangle(cornerRadius: 11, style: .continuous).fill(.white).matchedGeometryEffect(id: "pick", in: pick) } }.contentShape(.rect)
+        }.buttonStyle(.bouncy).accessibilityLabel(label).accessibilityAddTraits(desktop == value ? .isSelected : [])
+    }
+
+    private func phone(_ room: CGSize) -> some View {
+        let h = min(room.height, room.width / 0.48), w = h * 0.48, edge = w * 0.04, top = w * 0.1
+        return RoundedRectangle(cornerRadius: w * 0.14, style: .continuous).fill(Color(hex: 0x111315)).frame(width: w, height: h)
+            .overlay(alignment: .top) { Circle().fill(.white.opacity(0.14)).frame(width: 7, height: 7).padding(.top, top / 2 - 3.5) }
+            .overlay(alignment: .bottom) {
+                screen(CGSize(width: w - edge * 2, height: h - top - edge), as: 390).clipShape(.rect(cornerRadius: w * 0.1, style: .continuous)).padding(.bottom, edge)
+            }
+            .shadow(color: .ink.opacity(0.2), radius: 22, y: 12)
+    }
+    private func browser(_ room: CGSize) -> some View {
+        let h = min(room.height, room.width * 0.78)
+        return VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                ForEach([0xFF5F57, 0xFEBC2E, 0x28C840] as [UInt32], id: \.self) { Circle().fill(Color(hex: $0)).frame(width: 9, height: 9) }
+                Text(store.previewURL?.host() ?? "preview.brightsite.app").font(.bright(12)).foregroundStyle(.white.opacity(0.75)).lineLimit(1).frame(maxWidth: .infinity, minHeight: 20).background(.white.opacity(0.12), in: .rect(cornerRadius: 5))
+            }.padding(.horizontal, 12).frame(height: 34).background(Color(hex: 0x2B2D30))
+            screen(CGSize(width: room.width, height: h - 34), as: 1280)
+        }.clipShape(.rect(cornerRadius: 16, style: .continuous)).shadow(color: .ink.opacity(0.15), radius: 18, y: 10)
+    }
+    @ViewBuilder private func screen(_ s: CGSize, as width: CGFloat) -> some View {
+        if let url = store.previewURL {
+            WebPreview(url: url).frame(width: width, height: width * s.height / s.width).scaleEffect(s.width / width, anchor: .topLeading).frame(width: s.width, height: s.height, alignment: .topLeading).background(.white).clipped()
+        } else { Building(client: store.isClient).frame(width: s.width, height: s.height) }
+    }
+
     private func toggle(_ on: Bool) {
         busy = true; note = ""
         Task { defer { busy = false }; do { try await store.setLive(on) } catch { note = (error as? APIError)?.message ?? "Couldn’t connect. Please try again." } }
+    }
+    /// Plans are chosen on the web dashboard.
+    private func dashboard() {
+        busy = true
+        Task {
+            defer { busy = false }
+            let link = (try? await store.api.admin(["action": "web-login-link"]))?["url"] as? String
+            openURL(URL(string: link ?? "") ?? URL(string: "https://brightsite.app/account/login.html")!)
+        }
+    }
+}
+
+struct Building: View {
+    let client: Bool
+    @State private var glow = false
+    @Environment(\.accessibilityReduceMotion) private var still
+    var body: some View {
+        VStack(spacing: 10) {
+            Image("LogoB").resizable().scaledToFit().frame(width: 62).shadow(color: .brand.opacity(glow ? 1 : 0.5), radius: glow ? 26 : 12).scaleEffect(glow ? 1.04 : 1).padding(.bottom, 12).accessibilityHidden(true)
+            Text(client ? "Building the preview" : "Building your preview").font(.bright(19, .heavy)).foregroundStyle(.white)
+            Text(client ? "Upload their website and it shows here." : "We’ll email you as soon as it’s ready to review.").font(.bright(14)).foregroundStyle(.white.opacity(0.7))
+        }
+        .multilineTextAlignment(.center).minimumScaleFactor(0.7).padding(18).frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RadialGradient(colors: [Color(hex: 0x1F3A68), Color(hex: 0x141B22)], center: .center, startRadius: 10, endRadius: 330))
+        .onAppear { if !still { withAnimation(.easeInOut(duration: 1.8).repeatForever()) { glow = true } } }
+    }
+}
+
+struct EditSheet: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var open: Step?
+    @Namespace private var zoom
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack { Text("Website strength").foregroundStyle(Color.ink); Spacer(); Text("\(store.strength)%").foregroundStyle(Color.brandDeep).contentTransition(.numericText(value: Double(store.strength))) }.font(.bright(16, .bold))
+                        ProgressView(value: Double(store.strength), total: 100).tint(.brand).animation(.pop, value: store.strength)
+                        if let t = store.nextTip { Text("\(t.tip) for +\(t.points)%").font(.bright(14)).foregroundStyle(Color.soft) }
+                    }.card(16)
+                    SectionList(title: store.isClient ? "Their details" : "Your details", open: $open, zoom: zoom)
+                }.padding(20)
+            }
+            .background(Backdrop()).navigationTitle(store.isClient ? "Edit their website" : "Edit your website").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Close") { dismiss() }.font(.bright(17, .bold)) } }
+            .sheet(item: $open) { SectionSheet(step: $0).environment(store).presentationCornerRadius(32).navigationTransition(.zoom(sourceID: $0, in: zoom)) }
+        }
     }
 }
 
@@ -180,30 +305,10 @@ struct StrengthRing: View {
     }
 }
 
-struct SiteCard: View {
-    @Environment(\.openURL) private var openURL
-    let url: URL
-    let live: Bool
-    var body: some View {
-        Button { openURL(url) } label: {
-            VStack(spacing: 0) {
-                GeometryReader { g in
-                    WebPreview(url: url).frame(width: 390, height: 390 * g.size.height / g.size.width).scaleEffect(g.size.width / 390, anchor: .topLeading)
-                }.frame(height: 340).clipped().allowsHitTesting(false)
-                HStack {
-                    Text(url.host() ?? "").lineLimit(1); Spacer()
-                    Label(live ? "Visit" : "View preview", systemImage: "arrow.up.right")
-                }.font(.bright(15, .bold)).foregroundStyle(Color.brandDeep).padding(16)
-            }
-            .background(.white).clipShape(.rect(cornerRadius: 26, style: .continuous)).shadow(color: .ink.opacity(0.08), radius: 18, y: 10)
-        }.buttonStyle(Bouncy(scale: 0.97)).accessibilityLabel(live ? "Visit your website" : "View your preview")
-    }
-}
-
 struct WebPreview: UIViewRepresentable {
     let url: URL
     func makeUIView(context: Context) -> WKWebView {
-        let v = WKWebView(); v.scrollView.isScrollEnabled = false; v.load(URLRequest(url: url)); return v
+        let v = WKWebView(); v.scrollView.showsVerticalScrollIndicator = false; v.load(URLRequest(url: url)); return v
     }
     func updateUIView(_ v: WKWebView, context: Context) {
         if context.coordinator.url != url { context.coordinator.url = url; if v.url != nil { v.load(URLRequest(url: url)) } }

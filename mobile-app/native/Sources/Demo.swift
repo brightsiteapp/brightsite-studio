@@ -106,6 +106,7 @@ enum Demo {
 m.tab = .accounts; m.paths[.accounts] = [Route(id: "sisko-hair", section: s)]; await snap(n, wait: 3); m.paths[.accounts] = []; try? await Task.sleep(for: .seconds(0.8))
         }
         check("login and plan were asked for", bodies.contains { $0["action"] as? String == "account-info" })
+        m.paths[.accounts] = [Route(id: "oak-joinery")]; await snap("a7-client-live", wait: 6); m.paths[.accounts] = []
         let c = Store(client: "sisko-hair", data: m.client("sisko-hair")!.data)
         bodies = []; try? await c.save(); check("opening without editing saves nothing", bodies.isEmpty)
         c.form.phone = "01482 111111"; try? await c.save()

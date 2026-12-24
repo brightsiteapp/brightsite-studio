@@ -131,7 +131,7 @@ struct AdminStack<Root: View>: View {
         NavigationStack(path: Binding(get: { model.paths[tab] ?? [] }, set: { model.paths[tab] = $0 })) {
             root.background(Backdrop()).toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: Route.self) { r in
-                    if let c = model.client(r.id) { ClientView(client: c, section: r.section).environment(model) }
+                    if let c = model.client(r.id) { ClientView(client: c, section: r.section).environment(model).toolbar(.hidden, for: .tabBar) }
                 }
         }
     }
@@ -294,6 +294,7 @@ struct ClientView: View {
     @Environment(\.scenePhase) private var phase
     @State private var store: Store
     @State private var section: Section
+    @Namespace private var tabs
     let client: Client
 
     init(client: Client, section: Section) {
@@ -303,20 +304,30 @@ struct ClientView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Picker("Section", selection: $section) { ForEach(Section.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).padding(.horizontal, 20).padding(.vertical, 10)
-            Group {
-                switch section {
-                case .website: ClientWebsite(client: client)
-                case .messages: MessagesTab()
-                case .account: ClientAccount(client: client)
+        // The same three tabs as the web dashboard.
+        VStack(spacing: 12) {
+            HStack(spacing: 0) {
+                ForEach(Section.allCases, id: \.self) { t in
+                    Button { withAnimation(.bouncy) { section = t } } label: {
+                        HStack(spacing: 6) {
+                            Text(t.rawValue).font(.bright(15, .bold))
+                            if t == .messages, store.messages.last?.mine == false { Circle().fill(Color.brand).frame(width: 8, height: 8).accessibilityLabel("Waiting for a reply") }
+                        }
+                        .foregroundStyle(section == t ? Color.ink : Color.soft).frame(maxWidth: .infinity, minHeight: 44)
+                        .background { if section == t { Capsule().fill(.white).shadow(color: .ink.opacity(0.1), radius: 6, y: 2).matchedGeometryEffect(id: "tab", in: tabs) } }.contentShape(.capsule)
+                    }.buttonStyle(.bouncy).accessibilityAddTraits(section == t ? .isSelected : [])
                 }
-            }.transition(.blurReplace)
+            }.padding(4).background(Color.ink.opacity(0.07), in: .capsule).padding(.horizontal, 20).padding(.top, 4)
+            switch section {
+            case .website: SiteStage().transition(.blurReplace)
+            case .messages: MessagesTab().transition(.blurReplace)
+            case .account: ClientAccount(client: client).transition(.blurReplace)
+            }
         }
-        .animation(.smooth(duration: 0.3), value: section)
         .environment(store).background(Backdrop())
         .navigationTitle(store.form.name.isEmpty ? client.name : store.form.name).navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar).toolbar(.hidden, for: .tabBar)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { ShareLink(item: Client.brief(id: client.id, raw: store.raw)) { Image(systemName: "square.and.arrow.up").foregroundStyle(Color.brandDeep) }.accessibilityLabel("Share business brief") } }
         .sensoryFeedback(.selection, trigger: section)
         .task { await store.checkLive() }
         .task(id: section) {
@@ -332,37 +343,6 @@ struct ClientView: View {
         Task {
             do { try await store.save(); await model.load() } catch { model.note = "Your last changes to \(client.name) didn’t save. Open it and try again." }
         }
-    }
-}
-
-struct ClientWebsite: View {
-    @Environment(Store.self) private var store
-    @Environment(\.openURL) private var openURL
-    let client: Client
-    @State private var open: Step?
-    @State private var stats = false
-    @Namespace private var zoom
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                HStack { Text("Website strength \(store.strength)%").font(.bright(15, .semibold)).foregroundStyle(Color.soft); Spacer(); StagePill(stage: store.stage) }
-                if let url = store.previewURL { SiteCard(url: url, live: store.live) }
-                BigButton(title: store.previewURL == nil ? "Upload their website" : "Upload a new version", icon: "arrow.up.doc.fill") {
-                    var u = URLComponents(string: "https://brightsite.app/account/admin.html")!
-                    u.queryItems = [.init(name: "client", value: client.id), .init(name: "upload", value: "1")]
-                    openURL(u.url!)
-                }
-                HStack(spacing: 12) {
-                    ShareLink(item: Client.brief(id: client.id, raw: store.raw)) {
-                        Label("Share brief", systemImage: "square.and.arrow.up").font(.bright(15, .bold)).foregroundStyle(Color.brandDeep).frame(maxWidth: .infinity, minHeight: 50).background(Color.tint, in: .rect(cornerRadius: 16, style: .continuous))
-                    }.buttonStyle(.bouncy)
-                    SoftButton(title: "Analytics", icon: "chart.bar.fill") { stats = true }
-                }
-                SectionList(title: "Their details", open: $open, zoom: zoom)
-            }.padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 30)
-        }
-        .sheet(item: $open) { SectionSheet(step: $0).environment(store).presentationCornerRadius(32).navigationTransition(.zoom(sourceID: $0, in: zoom)) }
-        .sheet(isPresented: $stats) { StatsSheet().environment(store).presentationDetents([.large]).presentationCornerRadius(32) }
     }
 }
 
