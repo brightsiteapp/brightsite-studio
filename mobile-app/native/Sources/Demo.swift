@@ -188,6 +188,15 @@ m.tab = .accounts; m.paths[.accounts] = [Route(id: "sisko-hair", section: s)]; a
         let sheet = UIHostingController(rootView: SectionSheet(step: .business).environment(store)); sheet.modalPresentationStyle = .fullScreen; top?.present(sheet, animated: false)
         try? await Task.sleep(for: .seconds(1)); store.form.phone = "01482 333333"; try? await store.save(); await snap("08b-saved", wait: 0.9); await snap("08c-saved-gone", wait: 2.2); sheet.dismiss(animated: false)
         await store.refresh(); let fills = store.fills; await store.refresh(); await store.refresh(); check("checking for news doesn't redraw anything", store.fills == fills)
+        // Close each pop-up without pressing Save, the way a swipe does.
+        func swipeAway(_ v: some View) async { let c = UIHostingController(rootView: v); c.modalPresentationStyle = .fullScreen; top?.present(c, animated: false); try? await Task.sleep(for: .seconds(0.6)); c.dismiss(animated: false); try? await Task.sleep(for: .seconds(0.5)) }
+        let old = ServiceGroup(name: "Cuts", items: [ServiceItem(name: "Trim")]); var typed = old; typed.items.append(ServiceItem(price: "£20")); typed.items.append(ServiceItem())
+        var kept: [ServiceGroup?] = []
+        await swipeAway(CategorySheet(group: typed, original: old, isNew: false) { kept.append($0) }); check("swiping services away keeps them", kept.count == 1 && kept[0]?.items.map(\.price) == ["", "£20"])
+        kept = []; await swipeAway(CategorySheet(group: old, original: old, isNew: false) { kept.append($0) })
+        let empty = ServiceGroup(items: [ServiceItem()]); await swipeAway(CategorySheet(group: empty, original: ServiceGroup(id: empty.id), isNew: true) { kept.append($0) }); check("nothing typed adds nothing", kept.isEmpty)
+        var lines: [[String]?] = []
+        await swipeAway(ItemSheet(title: "Offer", labels: ["Offer", "Details"], prompts: ["", ""], values: ["Half price ", ""], original: ["", ""], isNew: true) { lines.append($0) }); check("swiping an offer or review away keeps it", lines == [["Half price", ""]])
         store.tab = .website; await snap("09-building")
         row["previewUrl"] = "https://brightsite.app"; await store.refresh(); check("preview shows Preview ready", store.stage == .ready); await snap("10-preview", wait: 5)
         check("Make live opens the account page", SiteStage.accountPage("https://a.b/v?t=1&r=x").absoluteString == "https://brightsite.app/account/callback.html#open=account&login=https%3A%2F%2Fa.b%2Fv%3Ft%3D1%26r%3Dx")

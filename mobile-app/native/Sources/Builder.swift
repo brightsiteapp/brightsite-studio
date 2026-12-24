@@ -246,7 +246,7 @@ private struct BusinessFields: View {
             Tick(title: "Display full name on website", on: $store.form.showFullName)
             Field(label: "Email", prompt: "you@email.com", text: $store.form.ownerEmail, keyboard: .emailAddress, content: .emailAddress, caps: .never)
             Tick(title: "Same as business email", on: $store.form.sameEmail)
-            Field(label: "Business name", prompt: "e.g. Sisko Hair", text: $store.form.name, content: .organizationName, caps: .words)
+            Field(label: "Business name", prompt: "Your business name", text: $store.form.name, content: .organizationName, caps: .words)
             Text("Business type").font(.bright(14, .semibold)).foregroundStyle(Color.soft)
             Flow {
                 ForEach(Form.types, id: \.self) { t in pill(t, on: store.form.type == t) { store.form.type = t } }
@@ -356,7 +356,7 @@ private struct ServiceFields: View {
             SoftButton(title: "Add category", icon: "plus") { editing = ServiceGroup(items: [ServiceItem()]) }
         }
         .sheet(item: $editing) { g in
-            CategorySheet(group: g, isNew: !store.form.services.contains { $0.id == g.id }) { new in
+            CategorySheet(group: g, original: g, isNew: !store.form.services.contains { $0.id == g.id }) { new in
                 withAnimation(.pop) {
                     if let i = store.form.services.firstIndex(where: { $0.id == g.id }) { if let new { store.form.services[i] = new } else { store.form.services.remove(at: i) } }
                     else if let new { store.form.services.append(new) }
@@ -366,9 +366,12 @@ private struct ServiceFields: View {
     }
 }
 
-private struct CategorySheet: View {
+/// Swiping one of these pop-ups away keeps what was typed. Only Cancel throws it away.
+struct CategorySheet: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var settled = false
     @State var group: ServiceGroup
+    let original: ServiceGroup
     let isNew: Bool
     let save: (ServiceGroup?) -> Void
     var body: some View {
@@ -389,23 +392,27 @@ private struct CategorySheet: View {
                         }.card(12).transition(.scale(scale: 0.8).combined(with: .opacity))
                     }
                     SoftButton(title: "Add service", icon: "plus") { withAnimation(.pop) { group.items.append(ServiceItem()) } }
-                    if !isNew { Button("Delete category", role: .destructive) { save(nil); dismiss() }.font(.bright(15, .bold)).frame(maxWidth: .infinity, minHeight: 44) }
+                    if !isNew { Button("Delete category", role: .destructive) { settled = true; save(nil); dismiss() }.font(.bright(15, .bold)).frame(maxWidth: .infinity, minHeight: 44) }
                 }.padding(22)
             }
             .background(Backdrop()).scrollDismissesKeyboard(.interactively)
             .navigationTitle(isNew ? "New category" : "Edit category").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    let items = group.items.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
-                    Button("Save") {
-                        var g = group; g.items = items
-                        if g.name.trimmingCharacters(in: .whitespaces).isEmpty { g.name = "Services" }
-                        save(g); dismiss()
-                    }.disabled(items.isEmpty)
-                }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { settled = true; dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { keep(); dismiss() }.disabled(!group.items.contains { !blank($0.name) }) }
             }
         }
+        .onDisappear { if group != original { keep() } }
+    }
+    private func blank(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private func keep() {
+        guard !settled else { return }
+        settled = true
+        var g = group
+        g.items.removeAll { blank($0.name) && blank($0.price) && blank($0.time) } // half-finished ones stay
+        guard !g.items.isEmpty || !blank(g.name) else { return }
+        if blank(g.name) { g.name = "Services" }
+        save(g)
     }
 }
 
@@ -528,7 +535,7 @@ private struct ExtraFields: View {
                 .font(.bright(17)).lineLimit(6...).card(16).accessibilityLabel("Notes")
         }
         .sheet(item: $editing) { o in
-            ItemSheet(title: "Offer", labels: ["Offer", "Details"], prompts: ["e.g. New customers", "e.g. 10% off your first visit"], values: [o.name, o.value], isNew: !store.form.offers.contains { $0.id == o.id }) { v in
+            ItemSheet(title: "Offer", labels: ["Offer", "Details"], prompts: ["e.g. New customers", "e.g. 10% off your first visit"], values: [o.name, o.value], original: [o.name, o.value], isNew: !store.form.offers.contains { $0.id == o.id }) { v in
                 withAnimation(.pop) {
                     let i = store.form.offers.firstIndex { $0.id == o.id }
                     if let v { let n = Offer(id: o.id, name: v[0], value: v[1]); if let i { store.form.offers[i] = n } else { store.form.offers.append(n) } } else if let i { store.form.offers.remove(at: i) }
@@ -558,7 +565,7 @@ private struct ReviewFields: View {
             Field(label: "Link to your reviews", optional: true, prompt: "Trustpilot, Google or another site", text: $store.form.reviewLink, keyboard: .URL, caps: .never)
         }
         .sheet(item: $editing) { r in
-            ItemSheet(title: "Review", labels: ["Title", "What they said", "Their name"], prompts: ["e.g. Best haircut in town", "Paste the review here", "e.g. Sarah"], values: [r.title, r.text, r.name], isNew: !store.form.reviews.contains { $0.id == r.id }) { v in
+            ItemSheet(title: "Review", labels: ["Title", "What they said", "Their name"], prompts: ["e.g. Best haircut in town", "Paste the review here", "e.g. Sarah"], values: [r.title, r.text, r.name], original: [r.title, r.text, r.name], isNew: !store.form.reviews.contains { $0.id == r.id }) { v in
                 withAnimation(.pop) {
                     let i = store.form.reviews.firstIndex { $0.id == r.id }
                     if let v { let n = Review(id: r.id, title: v[0], text: v[1], name: v[2]); if let i { store.form.reviews[i] = n } else { store.form.reviews.append(n) } } else if let i { store.form.reviews.remove(at: i) }
@@ -568,12 +575,14 @@ private struct ReviewFields: View {
     }
 }
 
-private struct ItemSheet: View {
+struct ItemSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var settled = false
     let title: String
     let labels: [String]
     let prompts: [String]
     @State var values: [String]
+    let original: [String]
     let isNew: Bool
     let save: ([String]?) -> Void
     var body: some View {
@@ -581,14 +590,22 @@ private struct ItemSheet: View {
             ScrollView {
                 VStack(spacing: 16) {
                     ForEach(labels.indices, id: \.self) { i in Field(label: labels[i], prompt: prompts[i], text: $values[i]) }
-                    if !isNew { Button("Delete", role: .destructive) { save(nil); dismiss() }.font(.bright(15, .bold)).frame(minHeight: 44) }
+                    if !isNew { Button("Delete", role: .destructive) { settled = true; save(nil); dismiss() }.font(.bright(15, .bold)).frame(minHeight: 44) }
                 }.padding(22)
             }
             .background(Backdrop()).navigationTitle(isNew ? "Add \(title.lowercased())" : "Edit \(title.lowercased())").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") { save(values.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }); dismiss() }.disabled(values.prefix(2).allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }) }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { settled = true; dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { keep(); dismiss() }.disabled(tidy.prefix(2).allSatisfy(\.isEmpty)) }
             }
-        }.presentationDetents([.medium, .large]).presentationCornerRadius(32)
+        }
+        .onDisappear { if values != original { keep() } }
+        .presentationDetents([.medium, .large]).presentationCornerRadius(32)
+    }
+    private var tidy: [String] { values.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } }
+    private func keep() {
+        guard !settled else { return }
+        settled = true
+        if !tidy.allSatisfy(\.isEmpty) { save(tidy) }
     }
 }

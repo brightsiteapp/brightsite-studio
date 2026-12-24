@@ -134,10 +134,7 @@ struct SiteStage: View {
                 if store.isClient { StagePill(stage: store.stage) }
                 else { Text("Welcome, \(store.firstName)").font(.bright(17, .heavy)).foregroundStyle(Color.brand).lineLimit(1) }
                 Spacer()
-                if let url = store.previewURL {
-                    Button { openURL(url) } label: { Label("Open", systemImage: "arrow.up.right").font(.bright(14, .bold)).foregroundStyle(Color.ink).padding(.horizontal, 14).frame(minHeight: 40).background(.white, in: .rect(cornerRadius: 12, style: .continuous)).shadow(color: .ink.opacity(0.06), radius: 6, y: 3) }.buttonStyle(.bouncy)
-                }
-            }.frame(minHeight: 40)
+            }.frame(minHeight: 28)
             if !note.isEmpty { Text(note).font(.bright(14, .semibold)).foregroundStyle(Color.danger) }
             GeometryReader { g in
                 Group {
@@ -202,7 +199,7 @@ struct SiteStage: View {
     }
     @ViewBuilder private func screen(_ s: CGSize, as width: CGFloat) -> some View {
         if let url = store.previewURL {
-            WebPreview(url: url).frame(width: width, height: width * s.height / s.width).scaleEffect(s.width / width, anchor: .topLeading).frame(width: s.width, height: s.height, alignment: .topLeading).background(.white).clipped()
+            WebPreview(url: url) { openURL(url) }.frame(width: width, height: width * s.height / s.width).scaleEffect(s.width / width, anchor: .topLeading).frame(width: s.width, height: s.height, alignment: .topLeading).background(.white).clipped()
         } else { Building(client: store.isClient).frame(width: s.width, height: s.height) }
     }
 
@@ -357,14 +354,28 @@ struct StrengthRing: View {
     }
 }
 
+/// The website in miniature. It scrolls under a finger, and a tap anywhere opens the real thing.
 struct WebPreview: UIViewRepresentable {
     let url: URL
+    let open: () -> Void
     func makeUIView(context: Context) -> WKWebView {
-        let v = WKWebView(); v.scrollView.showsVerticalScrollIndicator = false; v.load(URLRequest(url: url)); return v
+        let v = WKWebView(); v.scrollView.showsVerticalScrollIndicator = false; v.load(URLRequest(url: url))
+        // A clear layer takes the touches, so links and buttons in the page can't be pressed by accident.
+        let cover = UIView(frame: v.bounds); cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        cover.addGestureRecognizer(v.scrollView.panGestureRecognizer)
+        cover.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Box.tapped)))
+        cover.isAccessibilityElement = true; cover.accessibilityLabel = "Open website"; cover.accessibilityTraits = .button
+        v.addSubview(cover)
+        return v
     }
     func updateUIView(_ v: WKWebView, context: Context) {
+        context.coordinator.open = open
         if context.coordinator.url != url { context.coordinator.url = url; if v.url != nil { v.load(URLRequest(url: url)) } }
     }
-    func makeCoordinator() -> Box { Box(url) }
-    final class Box { var url: URL; init(_ u: URL) { url = u } }
+    func makeCoordinator() -> Box { Box(url, open) }
+    @MainActor final class Box: NSObject {
+        var url: URL, open: () -> Void
+        init(_ u: URL, _ o: @escaping () -> Void) { url = u; open = o }
+        @objc func tapped() { open() }
+    }
 }

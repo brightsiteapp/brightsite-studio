@@ -107,7 +107,7 @@ struct NameView: View {
             Spacer()
             Image(systemName: "storefront.fill").font(.system(size: 46)).foregroundStyle(Color.brand).symbolEffect(.bounce, options: .nonRepeating)
             Text("What’s your business called?").font(.bright(32, .heavy)).foregroundStyle(Color.ink)
-            Field(label: "Business name", prompt: "e.g. Sisko Hair", text: $name, content: .organizationName, caps: .words)
+            Field(label: "Business name", prompt: "Your business name", text: $name, content: .organizationName, caps: .words)
             if !note.isEmpty { Text(note).font(.bright(14, .semibold)).foregroundStyle(Color.danger) }
             BigButton(title: "Continue", busy: busy) {
                 guard name.contains(where: \.isLetter) || name.contains(where: \.isNumber) else { return }
