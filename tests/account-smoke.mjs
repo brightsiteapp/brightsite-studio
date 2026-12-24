@@ -251,8 +251,10 @@ const tests = {
   async 'tapping the preview opens the website, and phones can swipe between tabs'() {
     const worker = fs.readFileSync(path.join(root, 'workers/brightsite-upload/index.js'), 'utf8');
     const script = new Function(worker.match(/const PREVIEW_SCRIPT = [\s\S]*?<\/script>`;/)[0] + 'return PREVIEW_SCRIPT')();
+    const admin = fs.readFileSync(path.join(root, 'account/admin.html'), 'utf8');
+    assert.equal(new Function(admin.match(/var PREVIEW_SCRIPT = [\s\S]*?<\\\/script>`;/)[0] + 'return PREVIEW_SCRIPT')(), script, 'uploads and live sites use the same script');
     for (const phone of [true, false]) for (const hosted of [true, false]) {
-      const site = `<body style="margin:0"><a href="/other" style="display:block;height:3000px">My site</a>${hosted ? script : ''}</body>`;
+      const site = `<body style="margin:0"><a href="/other" style="display:block;height:3000px">My site</a>${hosted ? script : ''}</body></html>${hosted ? script : ''}`;
       const t = await open('/account/dashboard', { session: user, touch: phone, viewport: phone ? { width: 390, height: 844 } : undefined, api: c => isLoad(c) ? { json: [row()] } : c.url.startsWith('https://demo.test') ? { html: site } : null });
       const p = t.page, at = id => p.waitForFunction(i => document.getElementById(i).getAttribute('aria-selected') === 'true', id);
       await p.waitForFunction(() => document.getElementById('loadingScreen').hidden);
@@ -267,6 +269,7 @@ const tests = {
       assert.equal(new URL(tab.url()).pathname, '/', 'the website, not the link in it'); assert.equal(new URL(tab.url()).host, 'demo.test'); await tab.close();
       if (phone) {
         if (process.env.SHOT && hosted) await p.screenshot({ path: `${process.env.SHOT}/preview.png` });
+        if (hosted) { await swipe(p, id, -160, 5); await at('mobileMessagesTab'); await p.waitForTimeout(500); await at('mobileMessagesTab'); }
         await p.locator('#mobileMessagesTab').click(); await at('mobileMessagesTab');
         await swipe(p, '#msgsPanel', -160, 5); await at('mobileAccountTab'); await swipe(p, '#accountPanel', -160, 5); await at('mobileAccountTab');
         await swipe(p, '#accountPanel', 5, -160); await at('mobileAccountTab');

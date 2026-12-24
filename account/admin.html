@@ -972,6 +972,16 @@ function expandFilesForUpload(files) {
   });
 }
 
+// Added to the end of each uploaded page: previews that aren't live yet come straight from storage, not the
+// site server, which adds the same script (keep the two the same; tests/account-smoke.mjs checks).
+var PREVIEW_SCRIPT = `<script>(function(){if(window.name!=='bs-preview'||window===top)return;`
+  + `function say(m){parent.postMessage({bsPreview:m},'*')}say('ready');`
+  // iPhones only send taps on plain text and pictures when they have a pointer cursor
+  + `var c=document.createElement('style');c.textContent='html,html *{cursor:pointer!important}';document.head.appendChild(c);`
+  + `document.addEventListener('click',function(e){e.preventDefault();e.stopImmediatePropagation();window.open(location.href,'_blank','noopener')},true);`
+  + `var x,y;document.addEventListener('touchstart',function(e){var t=e.touches[0];x=e.touches.length>1?null:t.screenX;y=t.screenY},{passive:true});`
+  + `document.addEventListener('touchend',function(e){if(x==null)return;var t=e.changedTouches[0],a=t.screenX-x,b=t.screenY-y;if(Math.abs(a)>60&&Math.abs(a)>Math.abs(b)*1.8)say(a<0?'next':'back')},{passive:true})})();<\/script>`;
+
 document.getElementById('uploadConfirm').addEventListener('click', function() {
   if (!pendingFiles.length) return;
   var status = document.getElementById('uploadStatus');
@@ -1004,7 +1014,7 @@ document.getElementById('uploadConfirm').addEventListener('click', function() {
       fetch(UPLOAD_WORKER + '/upload/' + r2Key, {
         method: 'PUT',
         headers: { 'Authorization': 'Bearer ' + (adminSession && adminSession.access_token ? adminSession.access_token : ''), 'Content-Type': contentTypeForName(rel), 'x-admin': '1' },
-        body: file
+        body: /\.html?$/i.test(rel) ? new Blob([file, PREVIEW_SCRIPT]) : file
       }).then(function(r) {
         if (!r.ok) failed.push(rel);
         done++;

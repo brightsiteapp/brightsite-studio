@@ -2070,13 +2070,14 @@
 
   // Tapping the preview opens the website. Sites we host open themselves (and still scroll), so once one says
   // it's ready the link on top steps aside. Any other site keeps the link.
+  var lastSwipe = 0;
   window.addEventListener('message', function(e) {
     var say = e.data && e.data.bsPreview;
     if (!say) return;
     var frame = Array.prototype.find.call(document.querySelectorAll('iframe[name="bs-preview"]'), function(f) { return f.contentWindow === e.source; });
     if (!frame) return;
     if (say === 'ready') frame.nextElementSibling.classList.add('through');
-    else if (say === 'next' || say === 'back') swipeTab(say === 'next' ? 1 : -1);
+    else if ((say === 'next' || say === 'back') && Date.now() - lastSwipe > 400) { lastSwipe = Date.now(); swipeTab(say === 'next' ? 1 : -1); } // a live site can say it twice
   });
   document.querySelectorAll('iframe[name="bs-preview"]').forEach(function(f) {
     new MutationObserver(function() { f.nextElementSibling.classList.remove('through'); }).observe(f, { attributes: true, attributeFilter: ['src'] });
