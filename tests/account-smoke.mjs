@@ -136,6 +136,48 @@ const tests = {
       await t.context.close();
     }
   },
+  async 'website strength counts real info, not clicks'() {
+    for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+      const phone = viewport.width < 800;
+      const t = await open('/account/dashboard', { session: user, viewport, api: c => isLoad(c) ? { json: [row({ demoUrl: '', raw: { name: 'Shop' } })] } : c.url.includes('upsert_business') ? { json: {} } : null });
+      await t.page.locator('#pathChooseManual').click();
+      const step = t.page.locator('.builder-section:not([hidden])');
+      const pct = async () => parseInt((await (phone ? step.locator('.strength-chip') : t.page.locator('#strengthPct')).innerText()).replace(/\D/g, ''), 10);
+      assert.equal(await pct(), 5, 'just a name');
+      await t.page.locator('#typeChips .bs-chip').first().click();
+      assert.equal(await pct(), 10);
+      const wide = await t.page.locator('#typeChips .bs-chip').evaluateAll(l => l.filter(e => e.offsetWidth > 190).length);
+      assert.equal(wide, 0, 'no stretched pills');
+      if (!phone) assert.equal(await t.page.locator('#deskMakeLive').isVisible(), false);
+      if (process.env.SHOT) await t.page.screenshot({ path: `${process.env.SHOT}/s${viewport.width}-1.png` });
+      await step.getByRole('button', { name: 'Next', exact: true }).click();
+      assert.equal(await pct(), 15, 'email carried over');
+      await t.page.locator('#fPhone').fill('07700 900123');
+      assert.equal(await pct(), 25);
+      await t.page.locator('#fPhone').fill('');
+      assert.equal(await pct(), 15, 'goes back down');
+      await step.getByRole('button', { name: 'Next', exact: true }).click();
+      await step.getByRole('button', { name: 'Next', exact: true }).click();
+      assert.equal(await pct(), 20, 'hours checked');
+      await step.getByRole('button', { name: 'Next', exact: true }).click();
+      assert.equal(await pct(), 20, 'skipping services adds nothing');
+      assert.deepEqual(t.errors, []);
+      await t.context.close();
+    }
+    const items = await open('/account/dashboard', { session: user, viewport: { width: 390, height: 844 }, api: c => isLoad(c) ? { json: [row({ demoUrl: '', raw: { name: 'Shop', draft: true, buildChoice: 'x', email: 'a@shop.com' } })] } : null });
+    await items.page.waitForTimeout(800);
+    const dash = fs.readFileSync(path.join(root, 'account/dashboard.html'), 'utf8');
+    assert.equal([...dash.matchAll(/\{ pts: (\d+),/g)].reduce((n, m) => n + +m[1], 0), 100, 'points add up to 100');
+    await items.page.locator('#strengthCard').waitFor(); // unfinished customers land on the list
+    if (process.env.SHOT) {
+      await items.page.waitForTimeout(700); await items.page.screenshot({ path: `${process.env.SHOT}/slist.png` });
+      await items.page.locator('#editorDone').click(); await items.page.waitForTimeout(400); await items.page.screenshot({ path: `${process.env.SHOT}/sphone.png` });
+      await items.page.locator('#wahEdit').click();
+    }
+    await items.page.locator('#strengthCard').click();
+    await items.page.locator('[data-section-panel="prices"]').waitFor();
+    await items.context.close();
+  },
   async 'on phones the builder choice is a page in the Website tab'() {
     const t = await open('/account/dashboard', { session: user, viewport: { width: 390, height: 844 }, api: c => isLoad(c) ? { json: [row({ demoUrl: '', raw: { name: 'Shop' } })] } : c.url.includes('upsert_business') ? { json: {} } : null });
     const veil = t.page.locator('#websitePanel > #pathChoiceVeil');

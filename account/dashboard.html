@@ -781,7 +781,7 @@
   .desk-preview-bar{border-bottom:0;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
   #deskPreview{border-left:0}
   .fake-browser{border-radius:18px}
-  /* ---- stage colours: the pill, its breathing dot and a faint glow behind the page share one colour ---- */
+  /* ---- stage colours: the pill, its breathing dot and its soft shadow share one colour ---- */
   @property --stage{syntax:'<color>';inherits:true;initial-value:#3B82F6}
   body{--stage:#3B82F6;--stage-ink:#2563EB;transition:--stage 1.2s ease}
   body[data-stage="todo"]{--stage:#F4583F;--stage-ink:#C2321C}
@@ -796,11 +796,13 @@
   body[data-stage="offline"] #headerStatusPill .dot::after,body[data-stage="live"] #headerStatusPill .dot::after{animation:none}
   @keyframes stagePulse{0%{transform:scale(1);opacity:.5}70%,100%{transform:scale(3.2);opacity:0}}
   body::before{content:'';position:fixed;inset:-15%;z-index:-1;pointer-events:none;
-    background:radial-gradient(38% 34% at 82% 12%,color-mix(in srgb,var(--stage) 17%,transparent),transparent 100%),radial-gradient(42% 38% at 10% 92%,rgba(59,130,246,.11),transparent 100%);
+    background:radial-gradient(42% 38% at 10% 92%,rgba(59,130,246,.11),transparent 100%);
     animation:stageDrift 24s ease-in-out infinite alternate}
   body[data-stage="live"]::before{animation:none} /* customers see Live every day: keep it still */
   @keyframes stageDrift{from{transform:translate3d(-2%,-1%,0) scale(1)}to{transform:translate3d(3%,3%,0) scale(1.08)}}
-  #deskPreview:not(.mobile-view){background:transparent}
+  #deskPreview,#deskPreview.mobile-view{background:transparent}
+  .mob-pvw-phone{background:none;padding:10px 0 26px}
+  .mob-pvw-phone-shell{box-shadow:0 0 0 3px #444,0 0 0 4px #222,0 14px 34px rgba(28,40,50,.2)}
   /* ---- BrightBuilder steps: progress bar, slide between steps, Next within thumb reach ---- */
   .guided-progress,.guided-next{display:none}
   .is-guided .guided-progress{display:block;height:5px;border-radius:999px;background:rgba(59,130,246,.14);overflow:hidden;margin:0 0 16px}
@@ -824,6 +826,20 @@
     .is-guided > :nth-last-child(2){margin-bottom:22px}
   }
   .msgs-heading-wrap{background:transparent}
+  #typeChips{gap:8px}
+  #typeChips .bs-chip{flex-grow:0;padding:9px 13px}
+  /* ---- website strength: how much of the useful info is filled in ---- */
+  .strength-card{display:block;width:100%;box-sizing:border-box;border:0;border-radius:16px;background:#F3F7FF;padding:14px;margin:0 0 6px;text-align:left;font:inherit;color:var(--ink);cursor:pointer}
+  .strength-card[hidden]{display:none}
+  .strength-top{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;font-weight:700}
+  .strength-top b{font-size:18px;font-weight:800;color:#2563EB}
+  .strength-bar{display:block;height:6px;border-radius:999px;background:rgba(59,130,246,.16);overflow:hidden;margin:9px 0}
+  .strength-bar span{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#5B9BFF,#2563EB);transform:scaleX(0);transform-origin:left;transition:transform .6s cubic-bezier(.22,.8,.3,1)}
+  .strength-tip{display:block;font-size:12.5px;line-height:1.4;color:rgba(28,40,50,.72)}
+  .strength-chip{display:none}
+  @media(max-width:799px){.is-guided .strength-chip{display:inline-block;padding:6px 11px;border-radius:999px;background:#E8F0FF;color:#2563EB;font-size:12px;font-weight:700;white-space:nowrap}}
+  .strength-chip.up{animation:strengthUp .5s ease}
+  @keyframes strengthUp{40%{transform:scale(1.12)}}
 </style>
 
 <body>
@@ -939,6 +955,7 @@
 
       <!-- section list -->
       <div id="builderList">
+        <button type="button" class="strength-card" id="strengthCard" hidden><span class="strength-top"><span>Website strength</span><b id="strengthPct"></b></span><span class="strength-bar" aria-hidden="true"><span id="strengthFill"></span></span><span class="strength-tip" id="strengthTip"></span></button>
         <button type="button" class="sec-btn" data-section="business"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="14" rx="3"/><path d="M8 7V4h8v3M9 21v-6h6v6"/></svg></span><span class="sec-title">Business information</span><span class="section-tick" aria-hidden="true"></span><span class="chev">›</span></button>
         <button type="button" class="sec-btn" data-section="details"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 3h4l2 5-3 2a15 15 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2C10 21 3 14 3 5a2 2 0 0 1 2-2Z"/></svg></span><span class="sec-title">Business details</span><span class="section-tick" aria-hidden="true"></span><span class="chev">›</span></button>
         <button type="button" class="sec-btn" data-section="hours"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg></span><span class="sec-title">Opening hours</span><span class="section-tick" aria-hidden="true"></span><span class="chev">›</span></button>
@@ -2949,7 +2966,48 @@
   // ---------------- builder: section completeness ----------------
   var _prevAllDone = false;
 
+  // Website strength counts what is actually filled in (not steps clicked through). Points add up to 100.
+  function strengthItems() {
+    function has(id) { return !!document.getElementById(id).value.trim(); }
+    var photos = media.gallery.length + pendingUploads.gallery.length;
+    return [
+      { pts: 15, done: services.some(function(g) { return g.items && g.items.length; }), section: 'prices', tip: 'Add your services' },
+      { pts: 10, done: !!(media.logoImage || pendingUploads.logo), section: 'media', tip: 'Add your logo' },
+      { pts: 10, done: photos >= 3, section: 'media', tip: 'Add 3 photos to your gallery' },
+      { pts: 10, done: reviewItems.length > 0 || has('fTrustpilotLink'), section: 'reviews', tip: 'Add a customer review' },
+      { pts: 10, done: has('fPhone'), section: 'details', tip: 'Add your phone number' },
+      { pts: 10, done: has('fAddress'), section: 'details', tip: 'Add your address' },
+      { pts: 10, done: has('fInstagram') || has('fFacebook') || has('fGoogleLink'), section: 'details', tip: 'Add a social or Google link' },
+      { pts: 5, done: !!(media.heroImage || pendingUploads.hero), section: 'media', tip: 'Add a main photo' },
+      { pts: 5, done: has('fCategory'), section: 'business', tip: 'Choose your business type' },
+      { pts: 5, done: hoursEdited || !!sectionDoneClicked.hours, section: 'hours', tip: 'Check your opening hours' },
+      { pts: 5, done: has('fEmail2'), section: 'details', tip: 'Add your business email' },
+      { pts: 5, done: has('fName'), section: 'business', tip: 'Add your business name' }
+    ];
+  }
+  var strengthShown = null, strengthNext = null;
+  function updateStrength() {
+    var card = document.getElementById('strengthCard');
+    if (!business) return;
+    card.hidden = isAdminEdit || !needsSending();
+    var items = strengthItems();
+    var pct = items.reduce(function(sum, it) { return sum + (it.done ? it.pts : 0); }, 0);
+    strengthNext = items.find(function(it) { return !it.done; }) || null;
+    document.getElementById('strengthPct').textContent = pct + '%';
+    document.getElementById('strengthFill').style.transform = 'scaleX(' + pct / 100 + ')';
+    document.getElementById('strengthTip').textContent = strengthNext ? strengthNext.tip + ' for +' + strengthNext.pts + '%' : 'Brilliant, you\u2019ve added everything we need.';
+    document.querySelectorAll('.builder-section .section-head').forEach(function(head) {
+      var chip = head.querySelector('.strength-chip');
+      if (!chip) { chip = document.createElement('span'); chip.className = 'strength-chip'; head.appendChild(chip); }
+      chip.textContent = 'Strength ' + pct + '%';
+      if (strengthShown !== null && pct > strengthShown) { chip.classList.remove('up'); void chip.offsetWidth; chip.classList.add('up'); }
+    });
+    strengthShown = pct;
+  }
+  document.getElementById('strengthCard').addEventListener('click', function() { if (strengthNext) openSection(strengthNext.section); });
+
   function updateSectionChecks() {
+    updateStrength();
     var complete = {};
     ['business', 'details', 'hours', 'prices', 'media', 'extras', 'reviews'].forEach(function(k) { complete[k] = !!sectionDoneClicked[k]; });
     var previewReady = !!getPreviewUrl();
@@ -2966,6 +3024,7 @@
     _prevAllDone = allDone;
     updatePreviewCard();
     updateWebsiteAppHeader();
+    if (guidedFlow) document.getElementById('deskMakeLive').hidden = true; // the steps have their own button
     if (business) renderWebsiteStatus();
   }
 
@@ -3477,6 +3536,7 @@
     // Copy the form into the account straight away, so anything else that saves
     // (send to designer, plan or domain changes) includes what was just typed.
     syncFormToBusiness();
+    updateStrength();
     hasPendingEdit = true;
     clearTimeout(autoSaveTimer);
     autoSaveTimer = setTimeout(runAutoSave, 1800);
