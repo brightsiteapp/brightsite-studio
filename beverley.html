@@ -51,14 +51,15 @@
   .tp-stars svg{width:20px;height:20px;display:block}
   .tp-text b{color:var(--ink);font-weight:800}
 
-  .card{background:#fff;border:2px solid var(--accent);border-radius:20px;padding:22px;box-shadow:0 18px 44px rgba(31,37,48,.12)}
+  .card{background:#fff;border-radius:26px;padding:22px;box-shadow:0 18px 44px rgba(31,37,48,.12)}
   .save{display:inline-block;background:var(--accent);color:#fff;font-weight:900;font-size:18px;border-radius:999px;padding:4px 16px;margin-bottom:12px}
   .card small{display:block;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
   .card .val{display:flex;align-items:center;gap:12px;margin:8px 0 12px;flex-wrap:wrap}
   .card code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:28px;font-weight:800;letter-spacing:.06em;background:var(--soft);color:#1D4FD8;border-radius:10px;padding:6px 14px}
   .card button{font:inherit;font-size:14px;font-weight:800;border:0;border-radius:10px;background:var(--ink);color:#fff;padding:11px 16px;cursor:pointer}
   .card p{font-size:14.5px;color:var(--muted)}
-  .cta{display:block;text-align:center;margin-top:16px;background:var(--accent);color:#fff;text-decoration:none;font-weight:800;font-size:18px;padding:17px;border-radius:14px}
+  .cta{display:block;text-align:center;margin-top:16px;background:var(--accent);color:#fff;text-decoration:none;font-weight:800;font-size:18px;padding:17px;border-radius:999px;transition:scale .35s cubic-bezier(.34,1.56,.64,1)}
+  .cta:hover{scale:1.02}.cta:active{scale:.96}
 
   section{padding:46px 0 0}
   h2{font-size:26px;font-weight:900;margin-bottom:16px;letter-spacing:-.01em}
