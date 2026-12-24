@@ -1031,10 +1031,10 @@ function DashboardHome({ tab, setTab, data, domain, suffix, services, hours, con
     return () => loop.stop();
   }, [isPublishing]);
   const status = isLive ? { label: 'Live', color: C.success, bg: C.successSoft }
-    : isTodo ? { label: 'Add your info', color: C.warning, bg: C.warningSoft }
+    : isTodo ? { label: 'Add your info', color: '#C2321C', bg: 'rgba(244,88,63,.13)' }
     : isBuilding ? { label: 'Being built', color: C.warning, bg: C.warningSoft }
     : isPublishing ? { label: 'Publishing...', color: C.primary, bg: C.primarySoft }
-    : isPaying ? { label: 'Offline', color: C.danger, bg: C.dangerSoft }
+    : isPaying ? { label: 'Offline', color: '#5B656D', bg: 'rgba(138,148,156,.16)' }
     : { label: 'Ready to publish', color: C.primary, bg: C.primarySoft };
   const confirmOffline = () => Alert.alert('Take your website offline?', 'Visitors won’t be able to see it until you put it live again. Your plan and content stay as they are.', [
     { text: 'Cancel', style: 'cancel' },

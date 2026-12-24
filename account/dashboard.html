@@ -746,12 +746,6 @@
   .wah-make-live.go{background:#3B82F6;color:#fff}
   .wah-make-live.pending{background:#3B82F6;color:#fff;opacity:.7}
   .wah-make-live.live{background:#fff;color:rgba(28,40,50,.52);border:1px solid rgba(28,40,50,.14)}
-  #headerStatusPill[data-state="live"]{background:rgba(31,138,84,.12);color:#1F8A54}
-  #headerStatusPill[data-state="todo"]{background:rgba(245,158,11,.14);color:#B26A00}
-  #headerStatusPill[data-state="all-done"]{background:rgba(34,197,94,.13);color:#16a34a}
-  #headerStatusPill[data-state="building"]{background:rgba(178,106,0,.12);color:#B26A00}
-  #headerStatusPill[data-state="offline"]{background:rgba(180,35,24,.10);color:#B42318}
-  #headerStatusPill[data-state="ready"]{background:rgba(59,130,246,.10);color:#3B82F6}
   .acct-value{font-size:17px;font-weight:800;color:#1C2832;word-break:break-word}
   .acct-sub{font-size:14px;color:rgba(28,40,50,.72);margin-top:3px}
   .acct-link{display:block;margin-top:12px;padding:0;border:0;background:none;font:inherit;font-size:14px;font-weight:700;color:#3B82F6;cursor:pointer}
@@ -787,6 +781,25 @@
   .desk-preview-bar{border-bottom:0;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
   #deskPreview{border-left:0}
   .fake-browser{border-radius:18px}
+  /* ---- stage colours: the pill, its breathing dot and a faint glow behind the page share one colour ---- */
+  @property --stage{syntax:'<color>';inherits:true;initial-value:#3B82F6}
+  body{--stage:#3B82F6;--stage-ink:#2563EB;transition:--stage 1.2s ease}
+  body[data-stage="todo"]{--stage:#F4583F;--stage-ink:#C2321C}
+  body[data-stage="all-done"]{--stage:#8B5CF6;--stage-ink:#6D3FE0}
+  body[data-stage="building"]{--stage:#F59E0B;--stage-ink:#97590A}
+  body[data-stage="ready"]{--stage:#3B82F6;--stage-ink:#2563EB}
+  body[data-stage="live"]{--stage:#22B866;--stage-ink:#177A43}
+  body[data-stage="offline"]{--stage:#8A949C;--stage-ink:#5B656D}
+  #headerStatusPill{color:var(--stage-ink);background:color-mix(in srgb,var(--stage) 13%,#fff);box-shadow:0 3px 14px color-mix(in srgb,var(--stage) 24%,transparent);transition:color .6s,background-color .6s,box-shadow .6s}
+  #headerStatusPill .dot{position:relative;width:7px;height:7px;background:var(--stage)}
+  #headerStatusPill .dot::after{content:'';position:absolute;inset:0;border-radius:50%;background:var(--stage);animation:stagePulse 2.6s ease-out infinite}
+  body[data-stage="offline"] #headerStatusPill .dot::after{animation:none}
+  @keyframes stagePulse{0%{transform:scale(1);opacity:.5}70%,100%{transform:scale(3.2);opacity:0}}
+  body::before{content:'';position:fixed;inset:-15%;z-index:-1;pointer-events:none;
+    background:radial-gradient(38% 34% at 82% 12%,color-mix(in srgb,var(--stage) 17%,transparent),transparent 100%),radial-gradient(42% 38% at 10% 92%,rgba(59,130,246,.11),transparent 100%);
+    animation:stageDrift 24s ease-in-out infinite alternate}
+  @keyframes stageDrift{from{transform:translate3d(-2%,-1%,0) scale(1)}to{transform:translate3d(3%,3%,0) scale(1.08)}}
+  #deskPreview:not(.mobile-view){background:transparent}
 </style>
 
 <body>
@@ -1874,6 +1887,7 @@
       var _todo = needsSending();
       var st = isLive ? 'live' : !getPreviewUrl() ? (_todo ? (allSectionsDone() ? 'all-done' : 'todo') : 'building') : isPaying ? 'offline' : 'ready';
       headerPill.dataset.state = st;
+      document.body.dataset.stage = st;
       headerLabel.textContent = { live: 'Live', todo: 'Add your info', 'all-done': 'Ready to send', building: 'Being built', offline: 'Offline', ready: 'Ready to publish' }[st];
     }
 
