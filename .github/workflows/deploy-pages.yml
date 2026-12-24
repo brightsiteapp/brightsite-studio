@@ -27,5 +27,7 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .
+      # GitHub can take a few seconds to list a new upload; deploying at once fails with "No artifacts named github-pages".
+      - run: sleep 20
       - id: deployment
         uses: actions/deploy-pages@v4
