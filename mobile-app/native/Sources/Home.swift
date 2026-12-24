@@ -3,23 +3,28 @@ import WebKit
 
 struct HomeView: View {
     @Environment(Store.self) private var store
-    @State private var party = false
     var body: some View {
         @Bindable var store = store
-        TabView(selection: $store.tab) {
-            Tab("Website", systemImage: "macwindow", value: Store.Tab.website) { WebsiteTab().environment(store) }
-            Tab("Messages", systemImage: "bubble.left.and.bubble.right.fill", value: Store.Tab.messages) { MessagesTab().environment(store) }
-                .badge(store.unread ? 1 : 0)
-            Tab("Account", systemImage: "person.fill", value: Store.Tab.account) { AccountTab().environment(store) }
+        VStack(spacing: 14) {
+            HStack {
+                Image("Logo").resizable().scaledToFit().frame(width: 150).accessibilityLabel("BrightSite")
+                Spacer(minLength: 10)
+                StagePill(stage: store.stage)
+            }.padding(.horizontal, 20).padding(.top, 8)
+            TopTabs(selection: $store.tab, items: [(.website, "Website"), (.messages, "Messages"), (.account, "Account")], dot: store.unread ? .messages : nil) {
+                WebsiteTab().tag(Store.Tab.website)
+                MessagesTab().tag(Store.Tab.messages)
+                AccountTab().tag(Store.Tab.account)
+            }
         }
-        .sensoryFeedback(.selection, trigger: store.tab)
+        .background(Backdrop())
+        .chatOnScreen(store.slug, store.tab == .messages)
         .fullScreenCover(item: $store.builderStep) { BuilderView(step: $0).environment(store) }
-        .overlay { if party { Confetti() } }
-        .sensoryFeedback(.success, trigger: party) { $1 }
+        .sensoryFeedback(.success, trigger: store.sentCelebration) { $1 }
         .onChange(of: store.sentCelebration) { _, on in
             guard on else { return }
-            store.sentCelebration = false; party = true
-            Task { try? await Task.sleep(for: .seconds(3)); party = false; await Push.shared.ask() } // they've just sent their details, so they know what they'd hear about
+            store.sentCelebration = false
+            Task { try? await Task.sleep(for: .seconds(2)); await Push.shared.ask() } // they've just sent their details, so they know what they'd hear about
         }
         .task { if !store.needsSending { await Push.shared.ask() } }
         .onChange(of: Push.shared.tap, initial: true) { _, t in
@@ -29,10 +34,10 @@ struct HomeView: View {
         }
         .onChange(of: Push.shared.arrived) { Task { await store.refresh() } }
         // New messages and a finished preview show up without reopening the app.
-        .task {
+        .task(id: store.tab) {
             while !Task.isCancelled {
+                await store.loadMessages()
                 try? await Task.sleep(for: .seconds(store.tab == .messages ? 4 : 20))
-                if !Task.isCancelled { await store.loadMessages() }
             }
         }
     }
@@ -47,15 +52,9 @@ struct WebsiteTab: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            HStack {
-                Image("Logo").resizable().scaledToFit().frame(width: 150).accessibilityLabel("BrightSite")
-                Spacer(minLength: 10)
-                StagePill(stage: store.stage)
-            }.padding(.horizontal, 20).padding(.top, 8)
             // Until the details are sent there's no website to look at, so the list is the page. After that it's the preview.
             if store.needsSending { details.transition(.blurReplace) } else { SiteStage().transition(.blurReplace) }
         }
-        .background(Backdrop())
         .sheet(item: $open) { SectionSheet(step: $0).environment(store).presentationCornerRadius(32).navigationTransition(.zoom(sourceID: $0, in: zoom)) }
         .task {
             while !Task.isCancelled { try? await Task.sleep(for: .seconds(20)); if !Task.isCancelled { await store.refresh() } }
@@ -253,9 +252,9 @@ struct EditSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 10) {
-                        Strength(value: store.strength, held: open != nil) { shown, gain, pops in
+                        Strength(value: store.strength, held: open != nil) { shown, pops in
                             VStack(spacing: 10) {
-                                HStack { Text("Website strength").foregroundStyle(Color.ink); Spacer(); PopNumber(shown: shown, gain: gain, pops: pops, size: 19).foregroundStyle(Color.brandDeep) }.font(.bright(16, .bold))
+                                HStack { Text("Website strength").foregroundStyle(Color.ink); Spacer(); PopNumber(shown: shown, pops: pops, size: 19).foregroundStyle(Color.brandDeep) }.font(.bright(16, .bold))
                                 GeometryReader { g in
                                     Capsule().fill(Color.brand.opacity(0.15))
                                         .overlay(alignment: .leading) { Capsule().fill(Color.brand.gradient).frame(width: max(10, g.size.width * Double(shown) / 100)) }.clipShape(.capsule)
@@ -311,20 +310,18 @@ struct SectionList: View {
 struct Strength<Content: View>: View {
     let value: Int
     var held = false
-    @ViewBuilder let content: (_ shown: Int, _ gain: Int, _ pops: Int) -> Content
+    @ViewBuilder let content: (_ shown: Int, _ pops: Int) -> Content
     @State private var shown: Int?
-    @State private var gain = 0
     @State private var pops = 0
     var body: some View {
-        content(shown ?? value, gain, pops)
+        content(shown ?? value, pops)
             .onAppear { if shown == nil { shown = value } }
             .task(id: "\(value) \(held)") {
                 guard !held, let old = shown, old != value else { return }
                 try? await Task.sleep(for: .seconds(0.45)) // lets a closing screen get out of the way
                 guard !Task.isCancelled else { return }
-                gain = value - old
                 withAnimation(.spring(duration: 0.8, bounce: 0.35)) { shown = value }
-                if gain > 0 { pops += 1 }
+                if value > old { pops += 1 }
             }
             .sensoryFeedback(.success, trigger: pops)
             .accessibilityElement(children: .ignore).accessibilityLabel("Website strength \(value) percent")
@@ -333,25 +330,15 @@ struct Strength<Content: View>: View {
 
 struct PopNumber: View {
     let shown: Int
-    let gain: Int
     let pops: Int
     let size: CGFloat
     @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
         Text("\(shown)%").font(.bright(size, .heavy)).monospacedDigit().contentTransition(.numericText(value: Double(shown)))
             .keyframeAnimator(initialValue: 1.0, trigger: still ? 0 : pops) { v, s in v.scaleEffect(s) } keyframes: { _ in
-                KeyframeTrack { CubicKeyframe(1.0, duration: 0.2); SpringKeyframe(1.55, duration: 0.2, spring: .snappy); SpringKeyframe(1.0, duration: 0.6, spring: .bouncy(extraBounce: 0.25)) }
-            }
-            .overlay {
-                Text("+\(gain)%").font(.bright(size * 0.8, .heavy)).fixedSize()
-                    .keyframeAnimator(initialValue: Rise(), trigger: still ? 0 : pops) { v, r in v.scaleEffect(r.scale).offset(y: r.y).opacity(r.opacity) } keyframes: { _ in
-                        KeyframeTrack(\.y) { LinearKeyframe(-size * 0.6, duration: 0.25); CubicKeyframe(-size * 2.1, duration: 1.0) }
-                        KeyframeTrack(\.scale) { LinearKeyframe(0.4, duration: 0.2); SpringKeyframe(1, duration: 0.5, spring: .bouncy) }
-                        KeyframeTrack(\.opacity) { LinearKeyframe(0, duration: 0.2); LinearKeyframe(1, duration: 0.15); LinearKeyframe(1, duration: 0.5); LinearKeyframe(0, duration: 0.4) }
-                    }.allowsHitTesting(false)
+                KeyframeTrack { CubicKeyframe(1.0, duration: 0.2); SpringKeyframe(1.4, duration: 0.18, spring: .snappy); SpringKeyframe(1.0, duration: 0.7, spring: .bouncy(extraBounce: 0.3)) }
             }
     }
-    struct Rise { var y: CGFloat = 0; var scale = 0.4; var opacity = 0.0 }
 }
 
 struct StrengthRing: View {
@@ -359,11 +346,11 @@ struct StrengthRing: View {
     var held = false
     @State private var drawn = false
     var body: some View {
-        Strength(value: value, held: held) { shown, gain, pops in
+        Strength(value: value, held: held) { shown, pops in
             ZStack {
                 Circle().stroke(.white.opacity(0.25), lineWidth: 6)
                 Circle().trim(from: 0, to: drawn ? Double(shown) / 100 : 0).stroke(.white, style: .init(lineWidth: 6, lineCap: .round)).rotationEffect(.degrees(-90))
-                PopNumber(shown: shown, gain: gain, pops: pops, size: 15)
+                PopNumber(shown: shown, pops: pops, size: 15)
             }.frame(width: 62, height: 62)
         }
         .onAppear { withAnimation(.spring(duration: 1, bounce: 0.25).delay(0.2)) { drawn = true } }

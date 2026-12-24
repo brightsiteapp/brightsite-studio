@@ -182,23 +182,3 @@ struct Backdrop: View {
         }.ignoresSafeArea()
     }
 }
-
-struct Confetti: View {
-    @State private var start = Date.now
-    private let bits = (0..<70).map { _ in (x: Double.random(in: -1...1), y: Double.random(in: 0.6...1.3), spin: Double.random(in: -7...7), size: Double.random(in: 6...11), hue: Int.random(in: 0...4)) }
-    private let colors: [Color] = [.brand, Color(hex: 0xF59E0B), Color(hex: 0x22B866), Color(hex: 0x8B5CF6), Color(hex: 0xF4583F)]
-    var body: some View {
-        TimelineView(.animation) { time in
-            Canvas { ctx, size in
-                let t = time.date.timeIntervalSince(start)
-                for b in bits {
-                    let x = size.width / 2 + b.x * size.width * 0.62 * min(1, t * 1.5)
-                    let y = size.height * 0.45 - b.y * size.height * 0.62 * t + size.height * 0.52 * t * t
-                    var c = ctx
-                    c.translateBy(x: x, y: y); c.rotate(by: .radians(b.spin * t)); c.opacity = max(0, min(1, 2.6 - t))
-                    c.fill(Path(roundedRect: CGRect(x: -b.size / 2, y: -b.size / 4, width: b.size, height: b.size / 2), cornerRadius: 1.5), with: .color(colors[b.hue]))
-                }
-            }
-        }.allowsHitTesting(false).ignoresSafeArea().accessibilityHidden(true)
-    }
-}

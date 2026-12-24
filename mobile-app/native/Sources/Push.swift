@@ -82,6 +82,14 @@ final class Push {
     }
 }
 
+extension View {
+    /// Notes whose chat is showing. Screens can appear, vanish and come back while sliding in, so it's set on each.
+    func chatOnScreen(_ slug: String, _ showing: Bool) -> some View {
+        func set(_ on: Bool) { if on { Push.shared.chatOpen = slug } else if Push.shared.chatOpen == slug { Push.shared.chatOpen = nil } }
+        return onAppear { set(showing) }.onChange(of: showing) { _, now in set(now) }.onDisappear { set(false) }
+    }
+}
+
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ app: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         if !Demo.active { UNUserNotificationCenter.current().delegate = self }

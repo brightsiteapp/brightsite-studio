@@ -37,7 +37,6 @@ struct AccountTab: View {
                 }.card(16)
             }.padding(.horizontal, 20).padding(.bottom, 30)
         }
-        .background(Backdrop())
         .overlay { if busy { ProgressView().controlSize(.large).padding(28).glass(RoundedRectangle(cornerRadius: 24)) } }
         .disabled(busy)
         .task { await loadPlan() }

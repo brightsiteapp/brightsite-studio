@@ -30,7 +30,7 @@ targets:
         CFBundleDisplayName: BrightSite
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        UILaunchScreen: { UIColorName: Launch }
+        UILaunchScreen: { UIColorName: Launch, UIImageName: LaunchLogo }
         UIUserInterfaceStyle: Light
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false

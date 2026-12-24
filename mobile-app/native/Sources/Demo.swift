@@ -146,6 +146,7 @@ m.tab = .accounts; m.paths[.accounts] = [Route(id: "sisko-hair", section: s)]; a
         for s in UIApplication.shared.connectedScenes { (s as? UIWindowScene)?.sizeRestrictions.map { $0.minimumSize = .init(width: 402, height: 874); $0.maximumSize = .init(width: 402, height: 874) } }
         var checks: [String] = []
         func check(_ name: String, _ ok: Bool) { checks.append("\(ok ? "PASS" : "FAIL") \(name)") }
+        await snap("00-splash", wait: 0.2)
         store.screen = .login; await snap("01-login", wait: 2.5)
         store.api.pretendLogin()
         await store.start(); check("new account asks for a name", store.screen == .name); await snap("02-name")
@@ -166,7 +167,7 @@ m.tab = .accounts; m.paths[.accounts] = [Route(id: "sisko-hair", section: s)]; a
         check("all done shows Ready to send", store.stage == .allDone)
         check("strength adds up (\(store.strength))", store.strength == 15 + 10 + 10 + 5 + 5 + 5 + 5)
         check("points total 100", store.strengthItems.map(\.points).reduce(0, +) == 100)
-        store.form.logo = "https://brightsite.app/img/brightsite-logo.png"; await snap("06-pop", wait: 0.95); store.form.logo = ""; try? await Task.sleep(for: .seconds(1.2))
+        store.form.logo = "https://brightsite.app/img/brightsite-logo.png"; await snap("06-pop", wait: 0.62); await snap("06-popped", wait: 1); store.form.logo = ""; try? await Task.sleep(for: .seconds(1.2))
         try? await store.save()
         let saved = row["raw"] as? JSON ?? [:]
         check("unknown fields kept", row["customThing"] as? String == "keep" && saved["unknown"] as? String == "keep")

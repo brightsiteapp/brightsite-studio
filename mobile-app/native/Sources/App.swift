@@ -21,11 +21,12 @@ struct BrightSiteApp: App {
 
 struct RootView: View {
     @Environment(Store.self) private var store
+    @State private var flashed = false
     var body: some View {
         ZStack {
             Backdrop()
             switch store.screen {
-            case .loading: Splash().transition(.scale(scale: 1.3).combined(with: .opacity))
+            case .loading: Color.clear
             case .login: LoginView().transition(.blurReplace)
             case .name: NameView().transition(.blurReplace)
             case .choose: ChooseView().transition(.blurReplace)
@@ -33,18 +34,41 @@ struct RootView: View {
             case .admin: AdminView().transition(.blurReplace)
             case .failed(let text): Problem(text: text).transition(.blurReplace)
             }
+            // Stays until the flash has played and we know which screen comes next.
+            if store.screen == .loading || !flashed { Splash { withAnimation(.smooth(duration: 0.25)) { flashed = true } }.transition(.opacity).zIndex(1) }
         }
         .task { if !Demo.active { await store.start() } }
     }
 }
 
+/// Matches the launch screen exactly, then light flashes off the dot on the i. It keeps glowing softly if loading takes a while.
 struct Splash: View {
-    @State private var on = false
+    var done: () -> Void = {}
+    @State private var glow = 0.0
+    private static let width: CGFloat = 240, k = width / 515 // the logo is drawn 515 wide, with its dot at (400, 8)
     var body: some View {
-        Image("Logo").resizable().scaledToFit().frame(width: 220)
-            .scaleEffect(on ? 1 : 0.7).opacity(on ? 1 : 0)
-            .onAppear { withAnimation(.bouncy(duration: 0.7, extraBounce: 0.15)) { on = true } }
-            .accessibilityLabel("BrightSite")
+        ZStack {
+            Color.brand.ignoresSafeArea()
+            Image("LaunchLogo").overlay(alignment: .topLeading) { dot.position(x: 400 * Self.k, y: 8 * Self.k) }
+                .ignoresSafeArea()
+        }
+        .accessibilityElement().accessibilityLabel("BrightSite")
+        .task {
+            try? await Task.sleep(for: .seconds(0.12))
+            withAnimation(.easeOut(duration: 0.1)) { glow = 1 }
+            try? await Task.sleep(for: .seconds(0.18))
+            withAnimation(.easeInOut(duration: 0.24)) { glow = 0 }
+            try? await Task.sleep(for: .seconds(0.16))
+            guard !Task.isCancelled else { return }
+            done()
+            withAnimation(.easeInOut(duration: 0.9).repeatForever().delay(0.4)) { glow = 0.6 } // only seen when loading is slow
+        }
+    }
+    private var dot: some View {
+        ZStack {
+            Circle().fill(RadialGradient(colors: [.white.opacity(0.7), .white.opacity(0.32), .white.opacity(0.13), .white.opacity(0.04), .white.opacity(0)], center: .center, startRadius: 2, endRadius: 44)).frame(width: 88, height: 88)
+            Circle().fill(.white).frame(width: 18 * Self.k, height: 18 * Self.k).shadow(color: .white, radius: 4).shadow(color: .white, radius: 10)
+        }.scaleEffect(0.7 + 0.3 * glow).opacity(glow)
     }
 }
 

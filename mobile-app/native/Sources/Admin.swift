@@ -119,13 +119,18 @@ struct AdminView: View {
     @State private var model = AdminModel()
     @Environment(\.scenePhase) private var phase
     var body: some View {
-        TabView(selection: $model.tab) {
-            Tab("Accounts", systemImage: "person.2.fill", value: AdminModel.Tab.accounts) { AdminStack(tab: .accounts) { AccountsTab() }.environment(model) }
-            Tab("Messages", systemImage: "bubble.left.and.bubble.right.fill", value: AdminModel.Tab.messages) { AdminStack(tab: .messages) { ThreadsTab() }.environment(model) }
-                .badge(model.waitingCount)
-            Tab("Activity", systemImage: "bell.fill", value: AdminModel.Tab.activity) { AdminStack(tab: .activity) { ActivityTab() }.environment(model) }
+        NavigationStack(path: Binding(get: { model.paths[model.tab] ?? [] }, set: { model.paths[model.tab] = $0 })) {
+            TopTabs(selection: $model.tab, items: [(.accounts, "Accounts"), (.messages, "Messages"), (.activity, "Activity")], dot: model.waitingCount > 0 ? .messages : nil) {
+                AccountsTab().tag(AdminModel.Tab.accounts)
+                ThreadsTab().tag(AdminModel.Tab.messages)
+                ActivityTab().tag(AdminModel.Tab.activity)
+            }
+            .padding(.top, 8).background(Backdrop()).toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: Route.self) { r in
+                if let c = model.client(r.id) { ClientView(client: c, section: r.section).environment(model) }
+            }
         }
-        .sensoryFeedback(.selection, trigger: model.tab)
+        .environment(model)
         .task(id: phase) {
             guard phase != .background else { return }
             while !Task.isCancelled { await model.load(); try? await Task.sleep(for: .seconds(20)) }
@@ -144,20 +149,6 @@ struct AdminView: View {
 }
 
 struct Route: Hashable { let id: String; var section = ClientView.Section.website }
-
-struct AdminStack<Root: View>: View {
-    @Environment(AdminModel.self) private var model
-    let tab: AdminModel.Tab
-    @ViewBuilder let root: Root
-    var body: some View {
-        NavigationStack(path: Binding(get: { model.paths[tab] ?? [] }, set: { model.paths[tab] = $0 })) {
-            root.background(Backdrop()).toolbar(.hidden, for: .navigationBar)
-                .navigationDestination(for: Route.self) { r in
-                    if let c = model.client(r.id) { ClientView(client: c, section: r.section).environment(model).toolbar(.hidden, for: .tabBar) }
-                }
-        }
-    }
-}
 
 struct AdminTitle: View {
     @Environment(Store.self) private var store
@@ -317,7 +308,6 @@ struct ClientView: View {
     @Environment(\.scenePhase) private var phase
     @State private var store: Store
     @State private var section: Section
-    @Namespace private var tabs
     let client: Client
 
     init(client: Client, section: Section) {
@@ -327,31 +317,17 @@ struct ClientView: View {
     }
 
     var body: some View {
-        // The same three tabs as the web dashboard.
-        VStack(spacing: 12) {
-            HStack(spacing: 0) {
-                ForEach(Section.allCases, id: \.self) { t in
-                    Button { withAnimation(.bouncy) { section = t } } label: {
-                        HStack(spacing: 6) {
-                            Text(t.rawValue).font(.bright(15, .bold))
-                            if t == .messages, store.messages.last?.mine == false { Circle().fill(Color.brand).frame(width: 8, height: 8).accessibilityLabel("Waiting for a reply") }
-                        }
-                        .foregroundStyle(section == t ? Color.ink : Color.soft).frame(maxWidth: .infinity, minHeight: 44)
-                        .background { if section == t { Capsule().fill(.white).shadow(color: .ink.opacity(0.1), radius: 6, y: 2).matchedGeometryEffect(id: "tab", in: tabs) } }.contentShape(.capsule)
-                    }.buttonStyle(.bouncy).accessibilityAddTraits(section == t ? .isSelected : [])
-                }
-            }.padding(4).background(Color.ink.opacity(0.07), in: .capsule).padding(.horizontal, 20).padding(.top, 4)
-            switch section {
-            case .website: SiteStage().transition(.blurReplace)
-            case .messages: MessagesTab().transition(.blurReplace)
-            case .account: ClientAccount(client: client).transition(.blurReplace)
-            }
-        }
+        // The same three tabs the customer has.
+        TopTabs(selection: $section, items: Section.allCases.map { ($0, $0.rawValue) }, dot: store.messages.last?.mine == false ? .messages : nil) {
+            SiteStage().tag(Section.website)
+            MessagesTab().tag(Section.messages)
+            ClientAccount(client: client).tag(Section.account)
+        }.padding(.top, 4)
         .environment(store).background(Backdrop())
         .navigationTitle(store.form.name.isEmpty ? client.name : store.form.name).navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { ShareLink(item: Client.brief(id: client.id, raw: store.raw)) { Image(systemName: "square.and.arrow.up").foregroundStyle(Color.brandDeep) }.accessibilityLabel("Share business brief") } }
-        .sensoryFeedback(.selection, trigger: section)
+        .chatOnScreen(client.id, section == .messages)
         .task { await store.checkLive() }
         .task(id: section) {
             while !Task.isCancelled { await store.loadMessages(); try? await Task.sleep(for: .seconds(section == .messages ? 4 : 20)) }

@@ -15,10 +15,6 @@ struct MessagesTab: View {
     private var ready: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
-        chat.onAppear { Push.shared.chatOpen = store.slug }
-            .onDisappear { if Push.shared.chatOpen == store.slug { Push.shared.chatOpen = nil } }
-    }
-    private var chat: some View {
         ScrollView {
             LazyVStack(spacing: 10) {
                 VStack(spacing: 6) {
@@ -42,7 +38,6 @@ struct MessagesTab: View {
         .defaultScrollAnchor(.bottom, for: .sizeChanges)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollDismissesKeyboard(.interactively)
-        .background(Backdrop())
         .safeAreaInset(edge: .bottom) { composer }
         .task { await store.loadMessages() }
         .onChange(of: photo) { _, item in if let item { photo = nil; attach(item) } }
