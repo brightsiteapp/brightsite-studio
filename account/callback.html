@@ -31,6 +31,15 @@
 
   var hash = location.hash.replace(/^#/, '');
   var params = new URLSearchParams(hash);
+  // From the iPhone app: remember which tab to open, then carry on to the one-time login link.
+  var appLogin = params.get('login');
+  if (appLogin) {
+    if (appLogin.indexOf(SUPABASE_URL + '/auth/v1/verify?') !== 0) { fail('That link isn’t valid.'); return; }
+    if (params.get('open') === 'account') sessionStorage.setItem('bs_open', 'account');
+    location.replace(appLogin);
+    return;
+  }
+
   var accessToken = params.get('access_token');
   var refreshToken = params.get('refresh_token');
   var errorDescription = params.get('error_description');

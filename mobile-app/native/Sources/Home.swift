@@ -204,13 +204,18 @@ struct SiteStage: View {
         busy = true; note = ""
         Task { defer { busy = false }; do { try await store.setLive(on) } catch { note = (error as? APIError)?.message ?? "Couldn’t connect. Please try again." } }
     }
-    /// Plans are chosen on the web dashboard.
+    /// Opens the Account tab of the web dashboard, never a payment page.
+    static func accountPage(_ login: String?) -> URL {
+        let safe = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        guard let link = login?.addingPercentEncoding(withAllowedCharacters: safe), let url = URL(string: "https://brightsite.app/account/callback.html#open=account&login=\(link)") else { return URL(string: "https://brightsite.app/account/login.html")! }
+        return url
+    }
     private func dashboard() {
         busy = true
         Task {
             defer { busy = false }
             let link = (try? await store.api.admin(["action": "web-login-link"]))?["url"] as? String
-            openURL(URL(string: link ?? "") ?? URL(string: "https://brightsite.app/account/login.html")!)
+            openURL(Self.accountPage(link))
         }
     }
 }

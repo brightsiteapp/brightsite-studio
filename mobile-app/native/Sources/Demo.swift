@@ -169,6 +169,7 @@ m.tab = .accounts; m.paths[.accounts] = [Route(id: "sisko-hair", section: s)]; a
         check("message sent once", store.messages.filter(\.mine).count == 1 && !store.messages.contains(where: \.pending))
         store.tab = .website; await snap("09-building")
         row["previewUrl"] = "https://brightsite.app"; await store.refresh(); check("preview shows Preview ready", store.stage == .ready); await snap("10-preview", wait: 5)
+        check("Make live opens the account page", SiteStage.accountPage("https://a.b/v?t=1&r=x").absoluteString == "https://brightsite.app/account/callback.html#open=account&login=https%3A%2F%2Fa.b%2Fv%3Ft%3D1%26r%3Dx")
         row["planActive"] = true; await store.refresh(); check("paid but off shows Offline", store.stage == .offline)
         try? await store.setLive(true); check("goes live", store.stage == .live && row["published"] as? Bool == true); await snap("11-live", wait: 3)
         store.tab = .account; await snap("12-account")

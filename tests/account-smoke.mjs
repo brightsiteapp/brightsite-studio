@@ -183,6 +183,26 @@ const tests = {
     await items.page.locator('[data-section-panel="prices"]').waitFor();
     await items.context.close();
   },
+  async 'the app opens the Account tab, where a plan can be chosen'() {
+    const bad = await open('/account/callback.html#open=account&login=' + encodeURIComponent('https://evil.example/x'));
+    await bad.page.getByText('That link isn’t valid.').waitFor();
+    await bad.context.close();
+    for (const width of [390, 1280]) {
+      const t = await open('/account/login.html', { session: user, viewport: { width, height: 844 }, api: c => isLoad(c) ? { json: [row()] } : null });
+      const link = 'https://vlisyfshmxdsjuybirxe.supabase.co/auth/v1/verify?token=abc&type=magiclink';
+      await t.context.route(link, r => r.fulfill({ contentType: 'text/html', body: "<script>location.replace('https://brightsite.app/account/dashboard')</script>" }));
+      await t.page.goto('https://brightsite.app/account/callback.html?a#open=account&login=' + encodeURIComponent(link));
+      await t.page.waitForFunction(() => document.getElementById('loadingScreen')?.hidden);
+      await t.page.waitForTimeout(900);
+      assert.ok(await t.page.locator('#acctPlanTitle').isVisible(), 'lands on Account');
+      if (process.env.SHOT) await t.page.screenshot({ path: `${process.env.SHOT}/acct${width}.png` });
+      await t.page.getByRole('button', { name: 'Choose a plan', exact: true }).click();
+      await t.page.locator('#bsSheetSave').waitFor();
+      if (process.env.SHOT) { await t.page.waitForTimeout(400); await t.page.screenshot({ path: `${process.env.SHOT}/plan${width}.png` }); }
+      assert.deepEqual(t.errors, []);
+      await t.context.close();
+    }
+  },
   async 'on phones the builder choice is a page in the Website tab'() {
     const t = await open('/account/dashboard', { session: user, viewport: { width: 390, height: 844 }, api: c => isLoad(c) ? { json: [row({ demoUrl: '', raw: { name: 'Shop' } })] } : c.url.includes('upsert_business') ? { json: {} } : null });
     const veil = t.page.locator('#websitePanel > #pathChoiceVeil');
