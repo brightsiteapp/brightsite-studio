@@ -111,6 +111,25 @@ const tests = {
       await t.context.close();
     }
   },
+  async 'on phones the builder choice is a page in the Website tab'() {
+    const t = await open('/account/dashboard', { session: user, viewport: { width: 390, height: 844 }, api: c => isLoad(c) ? { json: [row({ demoUrl: '', raw: { name: 'Shop' } })] } : c.url.includes('upsert_business') ? { json: {} } : null });
+    const veil = t.page.locator('#websitePanel > #pathChoiceVeil');
+    await veil.waitFor();
+    assert.equal(await t.page.locator('#mobileWebsiteTab').getAttribute('aria-selected'), 'true');
+    assert.equal(await veil.evaluate(e => getComputedStyle(e).position), 'static');
+    if (process.env.SHOT) { await t.page.waitForTimeout(500); await t.page.screenshot({ path: `${process.env.SHOT}/pick.png` }); }
+    await t.page.locator('#mobileMessagesTab').click(); // the other tabs still work
+    assert.equal(await veil.isVisible(), false);
+    await t.page.locator('#mobileWebsiteTab').click();
+    await t.page.locator('#pathChooseAuto').click();
+    await t.page.locator('#pathFullName').waitFor();
+    if (process.env.SHOT) await t.page.screenshot({ path: `${process.env.SHOT}/auto.png` });
+    await t.page.locator('#pathAutoBack').click();
+    await t.page.locator('#pathChooseManual').click();
+    await t.page.getByText('Step 1 of 7').first().waitFor();
+    assert.deepEqual(t.errors, []);
+    await t.context.close();
+  },
   async 'US checkout shows dollars'() {
     const t = await open('/checkout?plan=pro&slug=shop&billing=monthly&addon_booking=1', { country: 'US' });
     await t.page.waitForFunction(() => document.getElementById('annual-save').textContent.includes('$36'));

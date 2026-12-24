@@ -693,6 +693,9 @@
   /* Automatic/Manual choice modal */
   .path-veil{position:fixed;inset:0;z-index:500;display:flex;align-items:center;justify-content:center;background:rgba(3,10,16,.6);padding:16px;box-sizing:border-box}
   .path-veil[hidden]{display:none}
+  .website-panel > .path-veil:not([hidden]){position:static;display:block;background:none;padding:26px 16px calc(28px + env(safe-area-inset-bottom,0px))}
+  .website-panel > .path-veil .path-sheet{width:min(480px,100%);max-height:none;margin:0 auto;padding:0;background:none;border-radius:0;overflow:visible;animation:none}
+  .website-panel:has(> .path-veil:not([hidden])) > .panel-inner{display:none}
   @media(min-width:800px){.preview-frame-wrap > .path-veil{position:absolute;inset:0;background:var(--bg);overflow:auto}.preview-frame-wrap > .path-veil .path-sheet{max-height:100%;flex:none}}
   .path-sheet{width:min(480px,100%);max-height:90vh;overflow:auto;box-sizing:border-box;padding:28px 22px 30px;border-radius:24px;background:#F4EDE6;animation:bsSheetIn .22s ease-out}
   .path-title{margin:0 0 6px;font-family:var(--display);font-size:22px;font-weight:800;color:#1C2832;text-align:center}
@@ -1023,7 +1026,7 @@
   <!-- shared pop-up sheet; outside the tab panels so it shows over any tab -->
   <!-- Automatic/Manual choice shown to new web signups -->
   <div class="path-veil" id="pathChoiceVeil" hidden>
-    <div class="path-sheet" role="dialog" aria-modal="true" aria-label="How would you like to build your website?">
+    <div class="path-sheet" role="region" aria-label="How would you like to build your website?">
       <div id="pathPickScreen">
         <p class="path-title">How would you like to build your website?</p>
         <p class="path-sub">You can change anything later.</p>
@@ -2026,6 +2029,7 @@
     document.getElementById('pathPickScreen').hidden = !!raw.autoStarted;
     document.getElementById('pathAutoScreen').hidden = !raw.autoStarted;
     document.getElementById('pathChoiceVeil').hidden = false;
+    if (window.matchMedia('(max-width: 799px)').matches) showWebsiteTab();
     // Pre-fill full name if we have it
     var nameEl = document.getElementById('pathFullName');
     if (nameEl && !nameEl.value) nameEl.value = raw.fullName || '';
@@ -2033,12 +2037,11 @@
 
   (function setupPathChoice() {
     var veil = document.getElementById('pathChoiceVeil');
-    var originalParent = veil.parentNode;
+    var websitePanel = document.getElementById('websitePanel');
     var previewWrap = document.getElementById('previewFrameWrap');
     var desktopLayout = window.matchMedia('(min-width: 800px)');
     function placePathChoice() {
-      (desktopLayout.matches ? previewWrap : originalParent).appendChild(veil);
-      veil.querySelector('.path-sheet').setAttribute('aria-modal', desktopLayout.matches ? 'false' : 'true');
+      (desktopLayout.matches ? previewWrap : websitePanel).appendChild(veil); // a page in the Website tab, never a pop-up
     }
     placePathChoice();
     if (desktopLayout.addEventListener) desktopLayout.addEventListener('change', placePathChoice);
@@ -3629,6 +3632,7 @@
   function showNameQuestion() {
     document.getElementById('loadingScreen').hidden = true;
     appBody().hidden = false; // the phone layout keeps this question inside it
+    setActiveTab('mobileWebsiteTab');
     document.documentElement.classList.add('bs-ready');
     document.getElementById('pathPickScreen').hidden = true;
     document.getElementById('pathAutoScreen').hidden = true;
