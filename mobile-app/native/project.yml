@@ -1,0 +1,38 @@
+name: BrightSite
+options:
+  bundleIdPrefix: app.brightsite
+  deploymentTarget: { iOS: "18.0" }
+  createIntermediateGroups: true
+settings:
+  base:
+    DEVELOPMENT_TEAM: 4Z55M8K597
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "2.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  BrightSite:
+    type: application
+    platform: iOS
+    sources: [Sources, Resources]
+    entitlements:
+      path: BrightSite.entitlements
+      properties:
+        com.apple.developer.applesignin: [Default]
+    settings:
+      base:
+        # Dev id, so it installs next to the current app. Use app.brightsite.mobile for the App Store.
+        PRODUCT_BUNDLE_IDENTIFIER: app.brightsite.native
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: YES # only used to check the screens on a Mac
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: BrightSite
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: { UIColorName: Launch }
+        UIUserInterfaceStyle: Light
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ITSAppUsesNonExemptEncryption: false
