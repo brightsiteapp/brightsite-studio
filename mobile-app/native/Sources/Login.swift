@@ -15,10 +15,11 @@ struct LoginView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Image("Logo").resizable().scaledToFit().frame(height: 26).padding(.top, 36).accessibilityLabel("BrightSite")
-                Text(signingUp ? "Your website,\nbuilt for free." : "Welcome back.").font(.bright(34, .heavy)).foregroundStyle(Color.ink)
-                    .contentTransition(.opacity).padding(.top, 10)
-                Text(signingUp ? "Answer a few quick questions and a real designer builds it for you." : "Log in to manage your website.")
-                    .font(.bright(17)).foregroundStyle(Color.soft)
+                // Both headings always take up their space, so the Sign up / Log in bar never moves when you switch.
+                ZStack(alignment: .topLeading) {
+                    heading("Your website,\nbuilt for free.", "Answer a few quick questions and a real designer builds it for you.", shown: signingUp)
+                    heading("Welcome back.", "Log in to manage your website.", shown: !signingUp)
+                }.padding(.top, 10)
                 HStack(spacing: 0) { mode("Sign up", true); mode("Log in", false) }
                     .padding(4).background(Color.ink.opacity(0.06), in: .capsule)
                 Field(label: "Email", prompt: "you@example.com", text: $email, keyboard: .emailAddress, content: .emailAddress, caps: .never)
@@ -39,6 +40,15 @@ struct LoginView: View {
         .scrollDismissesKeyboard(.interactively).scrollBounceBehavior(.basedOnSize)
         .sensoryFeedback(.error, trigger: shakes)
         .animation(.bouncy, value: note)
+    }
+
+    private func heading(_ title: String, _ text: String, shown: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text(title).font(.bright(34, .heavy)).foregroundStyle(Color.ink)
+            Text(text).font(.bright(17)).foregroundStyle(Color.soft)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .opacity(shown ? 1 : 0).blur(radius: shown ? 0 : 6).accessibilityHidden(!shown)
     }
 
     private func mode(_ title: String, _ value: Bool) -> some View {
