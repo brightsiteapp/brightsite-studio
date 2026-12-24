@@ -73,7 +73,7 @@ struct WebsiteTab: View {
                     Text(store.allDone ? "Your designer will build your website from this." : "The more you add, the better your website will be.").font(.bright(15)).opacity(0.92)
                 }
                 Spacer()
-                StrengthRing(value: store.strength)
+                StrengthRing(value: store.strength, held: open != nil || store.builderStep != nil)
             }
             if let tip = store.nextTip {
                 Button { open = tip.step } label: {
@@ -176,14 +176,13 @@ struct SiteStage: View {
         }.buttonStyle(.bouncy).accessibilityLabel(label).accessibilityAddTraits(desktop == value ? .isSelected : [])
     }
 
+    /// A plain phone: the same thin edge all the way round.
     private func phone(_ room: CGSize) -> some View {
-        let h = min(room.height, room.width / 0.48), w = h * 0.48, edge = w * 0.04, top = w * 0.1
-        return RoundedRectangle(cornerRadius: w * 0.14, style: .continuous).fill(Color(hex: 0x111315)).frame(width: w, height: h)
-            .overlay(alignment: .top) { Circle().fill(.white.opacity(0.14)).frame(width: 7, height: 7).padding(.top, top / 2 - 3.5) }
-            .overlay(alignment: .bottom) {
-                screen(CGSize(width: w - edge * 2, height: h - top - edge), as: 390).clipShape(.rect(cornerRadius: w * 0.1, style: .continuous)).padding(.bottom, edge)
-            }
-            .shadow(color: .ink.opacity(0.2), radius: 22, y: 12)
+        let h = min(room.height, room.width / 0.48), w = h * 0.48, edge: CGFloat = 6, corner = w * 0.13
+        return screen(CGSize(width: w - edge * 2, height: h - edge * 2), as: 390)
+            .clipShape(.rect(cornerRadius: corner - edge, style: .continuous))
+            .padding(edge).background(Color.ink, in: .rect(cornerRadius: corner, style: .continuous))
+            .shadow(color: .ink.opacity(0.18), radius: 20, y: 10)
     }
     private func browser(_ room: CGSize) -> some View {
         let h = min(room.height, room.width * 0.78)
@@ -242,8 +241,15 @@ struct EditSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 10) {
-                        HStack { Text("Website strength").foregroundStyle(Color.ink); Spacer(); Text("\(store.strength)%").foregroundStyle(Color.brandDeep).contentTransition(.numericText(value: Double(store.strength))) }.font(.bright(16, .bold))
-                        ProgressView(value: Double(store.strength), total: 100).tint(.brand).animation(.pop, value: store.strength)
+                        Strength(value: store.strength, held: open != nil) { shown, gain, pops in
+                            VStack(spacing: 10) {
+                                HStack { Text("Website strength").foregroundStyle(Color.ink); Spacer(); PopNumber(shown: shown, gain: gain, pops: pops, size: 19).foregroundStyle(Color.brandDeep) }.font(.bright(16, .bold))
+                                GeometryReader { g in
+                                    Capsule().fill(Color.brand.opacity(0.15))
+                                        .overlay(alignment: .leading) { Capsule().fill(Color.brand.gradient).frame(width: max(10, g.size.width * Double(shown) / 100)) }.clipShape(.capsule)
+                                }.frame(height: 10).accessibilityHidden(true)
+                            }
+                        }
                         if let t = store.nextTip { Text("\(t.tip) for +\(t.points)%").font(.bright(14)).foregroundStyle(Color.soft) }
                     }.card(16)
                     SectionList(title: store.isClient ? "Their details" : "Your details", open: $open, zoom: zoom)
@@ -288,20 +294,67 @@ struct SectionList: View {
     }
 }
 
+/// Remembers the last strength you saw. When it goes up the meter slides to the new score and the number pops.
+/// While another screen covers it, it waits, so the moment isn't missed.
+struct Strength<Content: View>: View {
+    let value: Int
+    var held = false
+    @ViewBuilder let content: (_ shown: Int, _ gain: Int, _ pops: Int) -> Content
+    @State private var shown: Int?
+    @State private var gain = 0
+    @State private var pops = 0
+    var body: some View {
+        content(shown ?? value, gain, pops)
+            .onAppear { if shown == nil { shown = value } }
+            .task(id: "\(value) \(held)") {
+                guard !held, let old = shown, old != value else { return }
+                try? await Task.sleep(for: .seconds(0.45)) // lets a closing screen get out of the way
+                guard !Task.isCancelled else { return }
+                gain = value - old
+                withAnimation(.spring(duration: 0.8, bounce: 0.35)) { shown = value }
+                if gain > 0 { pops += 1 }
+            }
+            .sensoryFeedback(.success, trigger: pops)
+            .accessibilityElement(children: .ignore).accessibilityLabel("Website strength \(value) percent")
+    }
+}
+
+struct PopNumber: View {
+    let shown: Int
+    let gain: Int
+    let pops: Int
+    let size: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var still
+    var body: some View {
+        Text("\(shown)%").font(.bright(size, .heavy)).monospacedDigit().contentTransition(.numericText(value: Double(shown)))
+            .keyframeAnimator(initialValue: 1.0, trigger: still ? 0 : pops) { v, s in v.scaleEffect(s) } keyframes: { _ in
+                KeyframeTrack { CubicKeyframe(1.0, duration: 0.2); SpringKeyframe(1.55, duration: 0.2, spring: .snappy); SpringKeyframe(1.0, duration: 0.6, spring: .bouncy(extraBounce: 0.25)) }
+            }
+            .overlay {
+                Text("+\(gain)%").font(.bright(size * 0.8, .heavy)).fixedSize()
+                    .keyframeAnimator(initialValue: Rise(), trigger: still ? 0 : pops) { v, r in v.scaleEffect(r.scale).offset(y: r.y).opacity(r.opacity) } keyframes: { _ in
+                        KeyframeTrack(\.y) { LinearKeyframe(-size * 0.6, duration: 0.25); CubicKeyframe(-size * 2.1, duration: 1.0) }
+                        KeyframeTrack(\.scale) { LinearKeyframe(0.4, duration: 0.2); SpringKeyframe(1, duration: 0.5, spring: .bouncy) }
+                        KeyframeTrack(\.opacity) { LinearKeyframe(0, duration: 0.2); LinearKeyframe(1, duration: 0.15); LinearKeyframe(1, duration: 0.5); LinearKeyframe(0, duration: 0.4) }
+                    }.allowsHitTesting(false)
+            }
+    }
+    struct Rise { var y: CGFloat = 0; var scale = 0.4; var opacity = 0.0 }
+}
+
 struct StrengthRing: View {
     let value: Int
-    @State private var drawn = 0.0
+    var held = false
+    @State private var drawn = false
     var body: some View {
-        ZStack {
-            Circle().stroke(.white.opacity(0.25), lineWidth: 6)
-            Circle().trim(from: 0, to: drawn).stroke(.white, style: .init(lineWidth: 6, lineCap: .round)).rotationEffect(.degrees(-90))
-            Text("\(value)%").font(.bright(15, .heavy)).contentTransition(.numericText(value: Double(value)))
+        Strength(value: value, held: held) { shown, gain, pops in
+            ZStack {
+                Circle().stroke(.white.opacity(0.25), lineWidth: 6)
+                Circle().trim(from: 0, to: drawn ? Double(shown) / 100 : 0).stroke(.white, style: .init(lineWidth: 6, lineCap: .round)).rotationEffect(.degrees(-90))
+                PopNumber(shown: shown, gain: gain, pops: pops, size: 15)
+            }.frame(width: 62, height: 62)
         }
-        .frame(width: 62, height: 62)
-        .onAppear { withAnimation(.spring(duration: 1, bounce: 0.25).delay(0.2)) { drawn = Double(value) / 100 } }
-        .onChange(of: value) { withAnimation(.spring(duration: 0.8, bounce: 0.3)) { drawn = Double(value) / 100 } }
-        .animation(.pop, value: value)
-        .accessibilityElement(children: .ignore).accessibilityLabel("Website strength \(value) percent")
+        .onAppear { withAnimation(.spring(duration: 1, bounce: 0.25).delay(0.2)) { drawn = true } }
     }
 }
 

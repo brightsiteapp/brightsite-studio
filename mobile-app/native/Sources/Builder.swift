@@ -185,19 +185,17 @@ struct SaveNote: View {
 struct StrengthChip: View {
     @Environment(Store.self) private var store
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "bolt.fill").symbolEffect(.bounce, value: store.strength)
-            Text("Strength \(store.strength)%").contentTransition(.numericText(value: Double(store.strength)))
+        Strength(value: store.strength) { shown, gain, pops in
+            HStack(spacing: 6) {
+                Image(systemName: "bolt.fill").symbolEffect(.bounce, value: pops)
+                Text("Strength").font(.bright(14, .bold))
+                PopNumber(shown: shown, gain: gain, pops: pops, size: 14)
+            }
+            .foregroundStyle(Color.brandDeep).padding(.horizontal, 14).frame(minHeight: 38)
+            .background { GeometryReader { g in Color.tint.overlay(alignment: .leading) { Color.brand.opacity(0.2).frame(width: g.size.width * Double(shown) / 100) } }.clipShape(.capsule) }
         }
-        .font(.bright(14, .bold)).foregroundStyle(Color.brandDeep).padding(.horizontal, 14).frame(minHeight: 38)
-        .background(Color.tint, in: .capsule)
-        .phaseAnimator([1.0, 1.12, 1.0], trigger: store.strength) { v, s in v.scaleEffect(s) } animation: { _ in .bouncy(duration: 0.3) }
-        .animation(.pop, value: store.strength)
-        .sensoryFeedback(.increase, trigger: store.strength) { $1 > $0 }
     }
 }
-
-// MARK: the fields in each step
 
 struct StepFields: View {
     @Environment(Store.self) private var store

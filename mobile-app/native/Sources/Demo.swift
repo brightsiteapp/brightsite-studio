@@ -154,6 +154,7 @@ m.tab = .accounts; m.paths[.accounts] = [Route(id: "sisko-hair", section: s)]; a
         check("all done shows Ready to send", store.stage == .allDone)
         check("strength adds up (\(store.strength))", store.strength == 15 + 10 + 10 + 5 + 5 + 5 + 5)
         check("points total 100", store.strengthItems.map(\.points).reduce(0, +) == 100)
+        store.form.logo = "https://brightsite.app/img/brightsite-logo.png"; await snap("06-pop", wait: 0.95); store.form.logo = ""; try? await Task.sleep(for: .seconds(1.2))
         try? await store.save()
         let saved = row["raw"] as? JSON ?? [:]
         check("unknown fields kept", row["customThing"] as? String == "keep" && saved["unknown"] as? String == "keep")
