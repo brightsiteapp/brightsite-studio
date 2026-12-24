@@ -801,6 +801,29 @@
   body[data-stage="live"]::before{animation:none} /* customers see Live every day: keep it still */
   @keyframes stageDrift{from{transform:translate3d(-2%,-1%,0) scale(1)}to{transform:translate3d(3%,3%,0) scale(1.08)}}
   #deskPreview:not(.mobile-view){background:transparent}
+  /* ---- BrightBuilder steps: progress bar, slide between steps, Next within thumb reach ---- */
+  .guided-progress,.guided-next{display:none}
+  .is-guided .guided-progress{display:block;height:5px;border-radius:999px;background:rgba(59,130,246,.14);overflow:hidden;margin:0 0 16px}
+  .guided-progress span{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#5B9BFF,#2563EB);transform-origin:left;transition:transform .55s cubic-bezier(.22,.8,.3,1)}
+  .builder-section.is-guided{animation:stepIn .32s cubic-bezier(.22,.8,.3,1)}
+  .builder-section.is-guided.from-left{animation-name:stepInBack}
+  @keyframes stepIn{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:none}}
+  @keyframes stepInBack{from{opacity:0;transform:translateX(-26px)}to{opacity:1;transform:none}}
+  .bs-chips button{transition:transform .15s,background-color .2s,color .2s}
+  .bs-chips button:active,.path-send-btn:active:not(:disabled),.path-card:active{transform:scale(.97)}
+  .path-send-btn,.path-card{transition:transform .15s}
+  @media(max-width:799px){
+    .builder-section.is-guided:not([hidden]){display:flex;flex-direction:column;min-height:calc(100dvh - 160px)}
+    .is-guided .section-head .builder-done{display:none}
+    .is-guided .guided-next{display:block}
+    .is-guided .guided-next,.is-guided .guided-send{flex:none;margin:auto 0 0;position:sticky;bottom:14px;z-index:5}
+    .is-guided .guided-send,.guided-next .path-send-btn{box-shadow:0 8px 24px rgba(37,99,235,.28)}
+    .guided-next .path-send-btn{position:relative;margin:0}
+    .guided-next::before{content:'';position:absolute;inset:-34px -14px -14px;pointer-events:none;background:linear-gradient(rgba(247,243,238,0),#F7F3EE 46%)}
+    .website-panel{scroll-padding-bottom:110px}
+    .is-guided > :nth-last-child(2){margin-bottom:22px}
+  }
+  .msgs-heading-wrap{background:transparent}
 </style>
 
 <body>
@@ -1004,7 +1027,7 @@
       <div class="builder-section" data-section-panel="prices" hidden>
         <div class="section-head"><h2 class="section-title">Edit your website</h2><button type="button" class="builder-done" data-back>Done</button></div>
         <h3>Services &amp; prices</h3>
-        <p class="info-hint">Add a category (e.g. Massages), then the services in it with their prices.</p>
+        <p class="info-hint">Add a category (e.g. Massages), then the services in it with their prices. <strong>Not sure yet? Just press Next.</strong></p>
         <div id="svcGroups"></div>
       </div>
 
@@ -2255,7 +2278,7 @@
     var firstName = (raw.fullName || '').trim().split(' ')[0] || (raw.name || '').trim() || 'there';
     // match where they've got to, rather than asking for info they've already sent
     var steps = getPreviewUrl() ? '• Your website is ready to look at in the Website tab\n• Want anything changed? Tell me here'
-      : !needsSending() ? '• I\'m building your website now\n• You\'ll get a notification when it\'s ready to review\n• If I need anything else, I\'ll message you here'
+      : !needsSending() ? '• I\'m building your website now\n• I\'ll email you when it\'s ready to review\n• If I need anything else, I\'ll message you here'
       : '• Head to the Website tab and fill in each info card with as much as you can\n• The more you add, the better your website will be';
     var body = 'Hey ' + firstName + ', welcome to BrightSite! I\'m Tom, your designer.\n\n' + steps + '\n• Got ideas or requests? Send them here as notes anytime';
     var wrap = document.getElementById('msgsWelcome');
@@ -2765,6 +2788,8 @@
   }
 
   function openSection(id) {
+    var fromStep = GUIDED_STEPS.indexOf(activeSection), toStep = GUIDED_STEPS.indexOf(id);
+    var goingBack = guidedFlow && fromStep > -1 && toStep > -1 && toStep < fromStep;
     activeSection = id;
     document.getElementById('websitePanel').classList.toggle('in-section', !!id);
     var guidedRight = guidedFlow && guidedDesktop.matches;
@@ -2805,7 +2830,39 @@
         if (gs) { gs.disabled = !ready; gs.title = ready ? '' : 'Finish every step first'; }
         if (lastStep) b.disabled = !ready;
         if (gs) gs.style.display = lastStep ? '' : 'none';
+        // Phones: Next stays within thumb reach at the bottom instead of the top corner
+        if (!lastStep && !el.querySelector('.guided-next')) {
+          var foot = document.createElement('div'), gn = document.createElement('button');
+          foot.className = 'guided-next';
+          gn.type = 'button';
+          gn.className = 'path-send-btn';
+          gn.textContent = 'Next';
+          gn.addEventListener('click', function() { b.click(); });
+          foot.appendChild(gn);
+          el.appendChild(foot);
+        }
+        var bar = el.querySelector('.guided-progress');
+        if (!bar) {
+          bar = document.createElement('div');
+          bar.className = 'guided-progress';
+          bar.setAttribute('aria-hidden', 'true'); // "Step 3 of 7" already says it
+          bar.appendChild(document.createElement('span'));
+          el.insertBefore(bar, el.querySelector('.section-head'));
+        }
+        el.classList.add('is-guided');
+        el.classList.toggle('from-left', goingBack);
+        if (i === toStep) {
+          // start from where the last step left off, then fill to this one
+          var fill = bar.firstChild, startAt = fromStep > -1 ? fromStep + 1 : i;
+          fill.style.transition = 'none';
+          fill.style.transform = 'scaleX(' + startAt / GUIDED_STEPS.length + ')';
+          requestAnimationFrame(function() { requestAnimationFrame(function() {
+            fill.style.transition = '';
+            fill.style.transform = 'scaleX(' + (i + 1) / GUIDED_STEPS.length + ')';
+          }); });
+        }
       } else {
+        el.classList.remove('is-guided', 'from-left');
         t.textContent = el._headDefault.title;
         b.textContent = el._headDefault.btn;
         b.disabled = false;
@@ -2870,6 +2927,7 @@
   document.querySelectorAll('[data-back]').forEach(function(btn) {
     btn.addEventListener('click', function() {
       var finished = activeSection;
+      if (finished === 'business') fillSameEmail();
       if (finished) sectionDoneClicked[finished] = true;
       updateSectionChecks();
       scheduleAutoSave();
@@ -3550,6 +3608,8 @@
     if (document.getElementById('fSameEmail').checked) document.getElementById('fEmail2').value = document.getElementById('fOwnerEmail').value;
   }
   document.getElementById('fOwnerEmail').addEventListener('input', function() { syncSameEmail(); scheduleAutoSave(); });
+  // The login email is pre-filled, so copy it even if the customer never types in the box
+  function fillSameEmail() { if (!document.getElementById('fEmail2').value.trim()) syncSameEmail(); }
   document.getElementById('fSameEmail').addEventListener('change', function() { syncSameEmail(); scheduleAutoSave(); });
 
 

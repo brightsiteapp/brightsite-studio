@@ -111,6 +111,31 @@ const tests = {
       await t.context.close();
     }
   },
+  async 'BrightBuilder: bottom Next on phones, progress moves, login email carries over'() {
+    for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 640 }, { width: 1280, height: 800 }]) {
+      const phone = viewport.width < 800;
+      const t = await open('/account/dashboard', { session: user, viewport, api: c => isLoad(c) ? { json: [row({ demoUrl: '', raw: { name: 'Shop' } })] } : c.url.includes('upsert_business') ? { json: {} } : null });
+      await t.page.locator('#pathChooseManual').click();
+      for (let i = 1; i <= 7; i++) {
+        const step = t.page.locator('.builder-section:not([hidden])');
+        await step.getByText(`Step ${i} of 7`).waitFor();
+        await t.page.waitForTimeout(700); // slide and bar have settled
+        const fill = await step.locator('.guided-progress span').evaluate(e => e.getBoundingClientRect().width / e.parentNode.getBoundingClientRect().width);
+        assert.ok(Math.abs(fill - i / 7) < 0.02, `bar at step ${i}: ${fill}`);
+        if (i === 2) assert.equal(await t.page.locator('#fEmail2').inputValue(), 'a@shop.com');
+        const btn = step.getByRole('button', { name: i < 7 ? 'Next' : 'Send to designer', exact: true });
+        assert.equal(await btn.count(), 1, 'one main button per step');
+        const box = await btn.boundingBox();
+        assert.ok(box.y >= 0 && box.y + box.height <= viewport.height, 'button is on screen');
+        if (phone) assert.ok(box.y > viewport.height / 2, 'button is in the bottom half');
+        assert.ok(await t.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        if (process.env.SHOT) await t.page.screenshot({ path: `${process.env.SHOT}/b${viewport.width}-${i}.png` });
+        if (i < 7) await btn.click();
+      }
+      assert.deepEqual(t.errors, []);
+      await t.context.close();
+    }
+  },
   async 'on phones the builder choice is a page in the Website tab'() {
     const t = await open('/account/dashboard', { session: user, viewport: { width: 390, height: 844 }, api: c => isLoad(c) ? { json: [row({ demoUrl: '', raw: { name: 'Shop' } })] } : c.url.includes('upsert_business') ? { json: {} } : null });
     const veil = t.page.locator('#websitePanel > #pathChoiceVeil');
