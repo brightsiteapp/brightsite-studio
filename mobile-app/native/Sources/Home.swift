@@ -39,7 +39,6 @@ struct WebsiteTab: View {
     @State private var asking = false
     @State private var busy = false
     @State private var note = ""
-    @State private var shown = false
     @Namespace private var zoom
 
     var body: some View {
@@ -56,7 +55,7 @@ struct WebsiteTab: View {
                     else if store.sent { buildingCard }
                     if store.previewURL != nil { controls }
                     if !note.isEmpty { Text(note).font(.bright(14, .semibold)).foregroundStyle(Color.danger) }
-                    sections
+                    SectionList(title: "Your details", open: $open, zoom: zoom)
                 }
                 .padding(.horizontal, 20).padding(.bottom, 30)
             }
@@ -68,7 +67,6 @@ struct WebsiteTab: View {
             .confirmationDialog("Take your website offline?", isPresented: $asking, titleVisibility: .visible) {
                 Button("Take offline", role: .destructive) { toggle(false) }
             } message: { Text("Visitors won’t be able to see it until you put it back online.") }
-            .onAppear { shown = true }
             .sensoryFeedback(.success, trigger: store.live) { $1 }
         }
     }
@@ -123,9 +121,25 @@ struct WebsiteTab: View {
         }
     }
 
-    private var sections: some View {
+    private func send() {
+        busy = true; note = ""
+        Task { defer { busy = false }; do { try await store.sendToDesigner() } catch { note = "That didn’t send. Check your connection and try again." } }
+    }
+    private func toggle(_ on: Bool) {
+        busy = true; note = ""
+        Task { defer { busy = false }; do { try await store.setLive(on) } catch { note = (error as? APIError)?.message ?? "Couldn’t connect. Please try again." } }
+    }
+}
+
+struct SectionList: View {
+    @Environment(Store.self) private var store
+    let title: String
+    @Binding var open: Step?
+    let zoom: Namespace.ID
+    @State private var shown = false
+    var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack { Text("Your details").font(.bright(20, .heavy)).foregroundStyle(Color.ink); Spacer(); SaveNote() }.padding(.top, 8)
+            HStack { Text(title).font(.bright(20, .heavy)).foregroundStyle(Color.ink); Spacer(); SaveNote() }.padding(.top, 8)
             ForEach(Array(Step.allCases.enumerated()), id: \.element) { i, step in
                 let done = store.done.contains(step)
                 Button { open = step } label: {
@@ -145,15 +159,7 @@ struct WebsiteTab: View {
                 .scrollTransition { v, phase in v.scaleEffect(phase.isIdentity ? 1 : 0.94).opacity(phase.isIdentity ? 1 : 0.6) }
             }
         }
-    }
-
-    private func send() {
-        busy = true; note = ""
-        Task { defer { busy = false }; do { try await store.sendToDesigner() } catch { note = "That didn’t send. Check your connection and try again." } }
-    }
-    private func toggle(_ on: Bool) {
-        busy = true; note = ""
-        Task { defer { busy = false }; do { try await store.setLive(on) } catch { note = (error as? APIError)?.message ?? "Couldn’t connect. Please try again." } }
+        .onAppear { shown = true }
     }
 }
 

@@ -11,17 +11,18 @@ struct MessagesTab: View {
     @State private var sends = 0
     @FocusState private var typing: Bool
 
+    private var name: String { !store.form.fullName.isEmpty ? store.form.fullName : store.form.name.isEmpty ? "Customer" : store.form.name }
     private var ready: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 10) {
                 VStack(spacing: 6) {
-                    Text("T").font(.bright(24, .heavy)).foregroundStyle(.white).frame(width: 60, height: 60).background(Color.brand.gradient, in: .circle)
-                    Text("Tom").font(.bright(20, .heavy)).foregroundStyle(Color.ink)
-                    Text("Your designer").font(.bright(14)).foregroundStyle(Color.soft)
+                    Text(store.isClient ? String(name.prefix(1)).uppercased() : "T").font(.bright(24, .heavy)).foregroundStyle(.white).frame(width: 60, height: 60).background(Color.brand.gradient, in: .circle)
+                    Text(store.isClient ? name : "Tom").font(.bright(20, .heavy)).foregroundStyle(Color.ink)
+                    Text(store.isClient ? "Customer" : "Your designer").font(.bright(14)).foregroundStyle(Color.soft)
                 }.padding(.vertical, 14)
-                Bubble(message: Message(id: "welcome", mine: false, body: store.welcome, date: .now), showTime: false)
+                Bubble(message: Message(id: "welcome", mine: store.isClient, body: store.welcome, date: .now), showTime: false)
                 ForEach(store.messages) { m in
                     Bubble(message: m)
                         .contextMenu {
@@ -58,7 +59,7 @@ struct MessagesTab: View {
                         .foregroundStyle(Color.ink).frame(width: 46, height: 46).glass(Circle())
                 }.buttonStyle(.bouncy).disabled(uploading).accessibilityLabel("Send a photo")
                 HStack(alignment: .bottom, spacing: 4) {
-                    TextField("Message Tom", text: $text, axis: .vertical).focused($typing).font(.bright(17)).lineLimit(1...6).padding(.vertical, 11).padding(.leading, 16)
+                    TextField(store.isClient ? "Message \(store.firstName == "there" ? "customer" : store.firstName)" : "Message Tom", text: $text, axis: .vertical).focused($typing).font(.bright(17)).lineLimit(1...6).padding(.vertical, 11).padding(.leading, 16)
                     if ready {
                         Button { send() } label: {
                             Image(systemName: "arrow.up").font(.system(size: 16, weight: .heavy)).foregroundStyle(.white).frame(width: 34, height: 34).background(Color.brand, in: .circle)

@@ -12,6 +12,10 @@ enum Demo {
     static var hasRow = false
     static var isLive = false
     static var calls: [String] = []
+    static var admin: AdminModel?
+    static let asAdmin = ProcessInfo.processInfo.environment["BS_ADMIN"] != nil
+    static var bodies: [JSON] = []
+    static var clients: [JSON] = []
     static var chat: [JSON] = [["id": "m1", "sender": "admin", "body": "Morning! Love the photos you’ve added.", "created_at": "2026-12-23T09:12:00.123456+00:00"]]
 
     static func respond(method: String, url: URL, body: Data?) -> Data? {
@@ -20,6 +24,7 @@ enum Demo {
         let json = body.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? JSON ?? [:]
         calls.append("\(method) \(url.host() ?? "")\(url.path()) \(json["action"] as? String ?? "")")
         var out: Any = [:] as JSON
+        if asAdmin { return try? JSONSerialization.data(withJSONObject: respondAdmin(method, u, json)) }
         if u.contains("/rpc/upsert_business") { row = json["p_data"] as? JSON ?? [:]; hasRow = true; out = ["id": json["p_id"] ?? "", "data": row] }
         else if u.contains("/v1/businesses") { out = hasRow ? [["id": "sisko-hair", "data": row]] : [JSON]() }
         else if u.contains("/v1/messages") {
@@ -48,8 +53,83 @@ enum Demo {
         try? img.pngData()?.write(to: URL(filePath: folder).appending(path: "\(name).png"))
     }
 
+    private static func respondAdmin(_ method: String, _ u: String, _ json: JSON) -> Any {
+        if !json.isEmpty { bodies.append(json) }
+        if u.contains("/admin-businesses") {
+            if method == "GET" { return clients }
+            let i = clients.firstIndex { $0["id"] as? String == json["slug"] as? String }
+            switch json["action"] as? String {
+            case "account-info":
+                let login: JSON = ["email": "jane@example.com", "lastSignIn": "2026-12-23T09:12:00.000Z"]
+                let plan: JSON = ["status": "active", "cancelAtPeriodEnd": false, "renews": "2027-01-20T00:00:00.000Z", "amount": 1900, "interval": "month", "card": "visa •••• 4242"]
+                return ["login": login, "subscription": plan] as JSON
+            case "save-raw":
+                var data = clients[i!]["data"] as! JSON
+                data["raw"] = (data["raw"] as? JSON ?? [:]).merging(json["raw"] as! JSON) { $1 }
+                clients[i!]["data"] = data
+                return ["ok": true, "data": data] as JSON
+            case "delete-account": clients.remove(at: i!); return ["ok": true]
+            default: return ["ok": true]
+            }
+        }
+        if u.contains("/v1/messages") {
+            if method == "POST" { chat.append(["id": "m\(chat.count + 1)", "business_id": json["business_id"] ?? "", "sender": json["sender"] ?? "", "body": json["body"] ?? "", "created_at": ISO8601DateFormatter().string(from: .now)]) }
+            if u.contains("business_id=eq.") { return chat.filter { u.contains("eq.\($0["business_id"] as? String ?? "?")&") } }
+            return Array(chat.reversed())
+        }
+        if u.contains("/status/") { return ["live": u.hasSuffix("oak-joinery"), "hasSite": true] as JSON }
+        return [:] as JSON
+    }
+
+    static func runAdmin(_ store: Store) async {
+        for s in UIApplication.shared.connectedScenes { (s as? UIWindowScene)?.sizeRestrictions.map { $0.minimumSize = .init(width: 402, height: 874); $0.maximumSize = .init(width: 402, height: 874) } }
+        var checks: [String] = []
+        func check(_ name: String, _ ok: Bool) { checks.append("\(ok ? "PASS" : "FAIL") \(name)") }
+        func client(_ id: String, _ name: String, _ hours: Double, _ data: JSON, _ raw: JSON = [:]) -> JSON {
+            ["id": id, "updatedAt": ISO8601DateFormatter().string(from: .now.addingTimeInterval(-hours * 3600)), "data": data.merging(["name": name, "raw": raw.merging(["name": name]) { a, _ in a }]) { a, _ in a }]
+        }
+        clients = [
+            client("sisko-hair", "Sisko Hair", 2, [:], ["fullName": "Jane Smith", "phone": "01482 000000", "sentToDesigner": true, "secret": "keep", "address": "1 High Street"]),
+            client("oak-joinery", "Oak Joinery", 30, ["published": true, "liveUrl": "https://brightsite.app", "planActive": true], ["fullName": "Sam Oak"]),
+            client("paws-park", "Paws Park", 80, ["demoUrl": "https://brightsite.app"]), client("new-shop", "New Shop", 200, ["stub": true], ["draft": true]),
+        ]
+        chat = [["id": "m1", "business_id": "oak-joinery", "sender": "admin", "body": "All live now!", "created_at": "2026-12-22T09:12:00Z"], ["id": "m2", "business_id": "sisko-hair", "sender": "customer", "body": "Could the logo be bigger?", "created_at": "2026-12-23T19:12:00Z"]]
+        store.api.pretendLogin("brightsiteapp@gmail.com")
+        await store.start(); check("admin email opens the admin area", store.screen == .admin)
+        await snap("a1-accounts", wait: 3)
+        guard let m = admin else { check("admin area appeared", false); finish(checks); return }
+        check("four accounts loaded", m.clients.count == 4)
+        check("statuses", m.clients.map(\.phase) == [.toBuild, .live, .preview, .new])
+        check("one customer waiting for a reply", m.waitingCount == 1 && m.waiting("sisko-hair"))
+        m.tab = .messages; await snap("a2-messages"); m.tab = .activity; await snap("a3-activity")
+        for (n, s) in [("a4-client-website", ClientView.Section.website), ("a5-client-messages", .messages), ("a6-client-account", .account)] {
+m.tab = .accounts; m.paths[.accounts] = [Route(id: "sisko-hair", section: s)]; await snap(n, wait: 3); m.paths[.accounts] = []; try? await Task.sleep(for: .seconds(0.8))
+        }
+        check("login and plan were asked for", bodies.contains { $0["action"] as? String == "account-info" })
+        let c = Store(client: "sisko-hair", data: m.client("sisko-hair")!.data)
+        bodies = []; try? await c.save(); check("opening without editing saves nothing", bodies.isEmpty)
+        c.form.phone = "01482 111111"; try? await c.save()
+        let sent = bodies.first { $0["action"] as? String == "save-raw" }?["raw"] as? JSON ?? [:]
+        check("only the edited field is sent (\(sent.keys.sorted()))", sent.keys.sorted() == ["phone"] && sent["phone"] as? String == "01482 111111")
+        let kept = (clients[0]["data"] as? JSON)?["raw"] as? JSON ?? [:]
+        check("everything else kept", kept["secret"] as? String == "keep" && kept["address"] as? String == "1 High Street")
+        check("admin's own email never filled in", c.form.ownerEmail.isEmpty)
+        bodies = []; _ = await c.send("Done, take a look")
+        check("reply sent as Tom", bodies.contains { $0["sender"] as? String == "admin" } && bodies.contains { $0["action"] as? String == "push-customer" })
+        check("both sides of the chat right way round", c.messages.map(\.mine) == [false, true])
+        await m.load(); check("no longer waiting after a reply", m.waitingCount == 0)
+        check("brief has their details", Client.brief(id: "sisko-hair", raw: kept).contains("Phone: 01482 111111"))
+        c.deleted = true; bodies = []; c.form.phone = "x"; try? await c.save(); check("nothing saved to a deleted account", bodies.isEmpty)
+        store.api.signOut(); check("logging out leaves the admin area", store.screen == .login)
+        finish(checks)
+    }
+    private static func finish(_ checks: [String]) {
+        try? checks.joined(separator: "\n").write(toFile: (folder ?? "") + "/checks.txt", atomically: true, encoding: .utf8); exit(0)
+    }
+
     static func run(_ store: Store) async {
         guard active else { return }
+        if asAdmin { await runAdmin(store); return }
         for s in UIApplication.shared.connectedScenes { (s as? UIWindowScene)?.sizeRestrictions.map { $0.minimumSize = .init(width: 402, height: 874); $0.maximumSize = .init(width: 402, height: 874) } }
         var checks: [String] = []
         func check(_ name: String, _ ok: Bool) { checks.append("\(ok ? "PASS" : "FAIL") \(name)") }

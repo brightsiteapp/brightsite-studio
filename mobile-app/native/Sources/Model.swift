@@ -11,11 +11,11 @@ struct Message: Identifiable, Equatable {
     init(id: String, mine: Bool, body: String, date: Date, pending: Bool = false) {
         self.id = id; self.mine = mine; self.body = body; self.date = date; self.pending = pending
     }
-    init?(_ j: JSON) {
+    init?(_ j: JSON, me: String = "customer") {
         guard let body = j["body"] as? String else { return nil }
         let raw = j["created_at"] as? String ?? ""
         self.init(id: j["id"] as? String ?? (j["id"] as? NSNumber)?.stringValue ?? UUID().uuidString,
-                  mine: j["sender"] as? String == "customer", body: body, date: Self.parse(raw) ?? .now)
+                  mine: j["sender"] as? String == me, body: body, date: Self.parse(raw) ?? .now)
     }
     static func parse(_ s: String) -> Date? {
         if let d = try? Date(s, strategy: .iso8601.time(includingFractionalSeconds: true)) { return d }
@@ -25,7 +25,7 @@ struct Message: Identifiable, Equatable {
         body.range(of: #"^https?://\S+\.(jpe?g|png|webp|gif|heic)(\?\S*)?$"#, options: [.regularExpression, .caseInsensitive]) != nil ? URL(string: body) : nil
     }
     /// The welcome is always shown at the top, so copies saved in the chat are hidden.
-    var isWelcome: Bool { !mine && ((body.hasPrefix("Hey ") && body.contains("welcome to BrightSite")) || body.hasPrefix("Welcome to BrightSite! 👋")) }
+    var isWelcome: Bool { (body.hasPrefix("Hey ") && body.contains("welcome to BrightSite")) || body.hasPrefix("Welcome to BrightSite! 👋") }
 }
 
 struct Day: Equatable { var day: String; var open: Bool; var from: String; var to: String }
@@ -190,7 +190,7 @@ enum SaveState: Equatable { case idle, saving, saved, failed }
 
 @MainActor @Observable
 final class Store {
-    enum Screen: Equatable { case loading, login, failed(String), name, choose, home }
+    enum Screen: Equatable { case loading, login, failed(String), name, choose, home, admin }
     enum Tab: Hashable { case website, messages, account }
 
     let api = API.shared
@@ -212,7 +212,13 @@ final class Store {
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var writing: Task<Void, Error>?
 
-    init() { api.onSignedOut = { [weak self] in self?.reset() } }
+    /// True when the admin is looking at a customer's account: saves and messages go through the admin tools.
+    let isClient: Bool
+    @ObservationIgnored var deleted = false
+    @ObservationIgnored private var original: JSON = [:]
+
+    init() { isClient = false; api.onSignedOut = { [weak self] in self?.reset() } }
+    init(client id: String, data: JSON) { isClient = true; slug = id; screen = .home; hydrate(data) }
 
     // MARK: where the website has got to (same rules as the web dashboard)
 
@@ -272,7 +278,7 @@ final class Store {
     func start() async {
         guard api.session != nil else { go(.login); return }
         if ["brightsiteapp@gmail.com", "admin@brightsite.app"].contains(email.lowercased()) {
-            go(.failed("This app is for customers. Your admin tools are on the website.")); return
+            go(.admin); return
         }
         do {
             guard let row = try await api.loadBusiness() else { go(.name); return }
@@ -294,10 +300,11 @@ final class Store {
     private func hydrate(_ data: JSON) {
         hydrating = true
         record = data
-        form = Form(raw: raw, accountEmail: email)
+        form = Form(raw: raw, accountEmail: isClient ? "" : email)
         let clicked = raw["sectionDoneClicked"] as? [String: Bool] ?? [:]
         done = Set(Step.allCases.filter { clicked[$0.rawValue] == true })
         live = data["published"] as? Bool ?? false
+        if isClient { original = written() }
         hydrating = false
     }
 
@@ -333,12 +340,33 @@ final class Store {
         }
     }
 
+    private func written() -> JSON {
+        var out: JSON = [:]
+        form.write(into: &out)
+        out["sectionDoneClicked"] = Dictionary(uniqueKeysWithValues: Step.allCases.map { ($0.rawValue, done.contains($0)) })
+        return out
+    }
+
+    /// Sends only what the admin changed, so anything the customer edits meanwhile isn't overwritten.
+    private func saveAsAdmin() async throws {
+        guard !deleted else { return }
+        let now = written()
+        let changed = now.filter { k, v in original[k].map { !([k: $0] as NSDictionary).isEqual(to: [k: v]) } ?? true }
+        guard !changed.isEmpty else { return }
+        withAnimation(.snappy) { saveState = .saving }
+        let j = try await api.admin(["action": "save-raw", "slug": slug, "raw": changed])
+        original = now
+        if let data = j["data"] as? JSON { record = data }
+        withAnimation(.snappy) { saveState = .saved }
+    }
+
     /// Saves run one after another. Each starts from what's on the server now, so nothing set elsewhere is lost.
     func save(_ change: @escaping (inout JSON) -> Void = { _ in }) async throws {
         saveTask?.cancel(); saveTask = nil
         let previous = writing
         let task = Task { @MainActor in
             _ = try? await previous?.value
+            if isClient { try await saveAsAdmin(); return }
             withAnimation(.snappy) { saveState = .saving }
             var latest = (try await api.loadBusiness())?.data ?? record
             var raw = latest["raw"] as? JSON ?? [:]
@@ -353,7 +381,7 @@ final class Store {
         writing = task
         do {
             try await task.value
-            withAnimation(.snappy) { saveState = .saved }
+            if !isClient { withAnimation(.snappy) { saveState = .saved } }
         } catch {
             withAnimation(.snappy) { saveState = .failed }
             throw error
@@ -425,16 +453,17 @@ final class Store {
         // logos stay PNG so a see-through background survives
         let png = kind == "logo"
         guard let out = png ? small.pngData() : small.jpegData(compressionQuality: 0.84) else { throw APIError(message: "That photo couldn’t be read. Try another one.") }
-        return try await api.upload(out, png: png, slug: slug, kind: kind)
+        return try await api.upload(out, png: png, slug: slug, kind: kind, admin: isClient)
     }
 
     // MARK: messages
 
     func loadMessages() async {
-        guard !slug.isEmpty, let rows = try? await api.loadMessages(slug) else { return }
+        guard !slug.isEmpty, let rows = try? await api.loadMessages(slug, admin: isClient) else { return }
         let new = rows.filter { !$0.isWelcome }
         let waiting = messages.filter { m in m.pending && !new.contains { $0.mine && $0.body == m.body && $0.date > m.date.addingTimeInterval(-60) } }
         if new + waiting != messages { withAnimation(.bouncy) { messages = new + waiting } }
+        if isClient { return }
         let key = "seen-\(slug)"
         let lastReply = new.last { !$0.mine }?.date.timeIntervalSince1970 ?? 0
         if tab == .messages && screen == .home { UserDefaults.standard.set(lastReply, forKey: key); unread = false }
@@ -445,7 +474,7 @@ final class Store {
         let local = Message(id: "local-\(UUID())", mine: true, body: text, date: .now, pending: true)
         withAnimation(.bouncy) { messages.append(local) }
         do {
-            try await api.sendMessage(text, slug: slug)
+            try await api.sendMessage(text, slug: slug, admin: isClient)
             await loadMessages()
             return true
         } catch {

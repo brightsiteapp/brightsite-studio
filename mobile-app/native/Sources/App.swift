@@ -29,6 +29,7 @@ struct RootView: View {
             case .name: NameView().transition(.blurReplace)
             case .choose: ChooseView().transition(.blurReplace)
             case .home: HomeView().transition(.blurReplace)
+            case .admin: AdminView().transition(.blurReplace)
             case .failed(let text): Problem(text: text).transition(.blurReplace)
             }
         }

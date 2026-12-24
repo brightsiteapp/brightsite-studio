@@ -137,7 +137,7 @@ final class API {
     }
 
     #if DEBUG
-    func pretendLogin() { session = Session(accessToken: "x", refreshToken: "x", expiresAt: .distantFuture, userID: "u1", email: "jane@example.com") }
+    func pretendLogin(_ email: String = "jane@example.com") { session = Session(accessToken: "x", refreshToken: "x", expiresAt: .distantFuture, userID: "u1", email: email) }
     #endif
 
     // MARK: business
@@ -159,8 +159,12 @@ final class API {
         return row?["data"] as? JSON ?? r
     }
 
-    func upload(_ image: Data, png: Bool, slug: String, kind: String) async throws -> String {
+    func upload(_ image: Data, png: Bool, slug: String, kind: String, admin: Bool = false) async throws -> String {
         let key = "\(slug)/\(kind)_\(Int(Date().timeIntervalSince1970 * 1000))_\(Int.random(in: 100...999)).\(png ? "png" : "jpg")"
+        if admin { // the worker only lets an admin add to someone else's folder this way
+            try await call("\(Self.worker)/upload/\(key)", method: "PUT", data: image, headers: ["x-admin": "1", "Content-Type": png ? "image/png" : "image/jpeg"])
+            return "\(Self.media)/\(key)"
+        }
         let j = try await call("\(Self.worker)/upload", method: "POST", data: image, headers: ["x-file-name": key, "Content-Type": png ? "image/png" : "image/jpeg"]) as? JSON
         return "\(Self.media)/\(j?["key"] as? String ?? key)"
     }
@@ -169,6 +173,9 @@ final class API {
     func admin(_ json: JSON) async throws -> JSON {
         try await call("\(Self.site)/admin-businesses", method: "POST", json: json) as? JSON ?? [:]
     }
+
+    func adminClients() async throws -> [JSON] { try await call("\(Self.site)/admin-businesses") as? [JSON] ?? [] }
+    func adminMessages() async throws -> [JSON] { try await call("\(messages)?select=id,business_id,sender,body,created_at&order=created_at.desc&limit=2000") as? [JSON] ?? [] }
 
     func siteStatus(_ slug: String) async -> JSON {
         guard let (d, s) = try? await send("\(Self.worker)/status/\(slug)"), s == 200 else { return [:] }
@@ -187,13 +194,13 @@ final class API {
 
     private var messages: String { "\(Self.supabase)/rest/v1/messages" }
 
-    func loadMessages(_ slug: String) async throws -> [Message] {
+    func loadMessages(_ slug: String, admin: Bool = false) async throws -> [Message] {
         let rows = try await call("\(messages)?select=id,sender,body,created_at&business_id=eq.\(slug)&order=created_at.asc") as? [JSON] ?? []
-        return rows.compactMap(Message.init)
+        return rows.compactMap { Message($0, me: admin ? "admin" : "customer") }
     }
-    func sendMessage(_ text: String, slug: String) async throws {
-        try await call(messages, method: "POST", json: ["business_id": slug, "sender": "customer", "body": text], headers: ["Prefer": "return=minimal"])
-        _ = try? await admin(["action": "notify-admin", "kind": "message", "slug": slug, "text": text])
+    func sendMessage(_ text: String, slug: String, admin isAdmin: Bool = false) async throws {
+        try await call(messages, method: "POST", json: ["business_id": slug, "sender": isAdmin ? "admin" : "customer", "body": text], headers: ["Prefer": "return=minimal"])
+        _ = try? await admin(isAdmin ? ["action": "push-customer", "slug": slug, "text": text] : ["action": "notify-admin", "kind": "message", "slug": slug, "text": text])
     }
     func editMessage(_ id: String, _ text: String) async throws {
         try await call("\(messages)?id=eq.\(id)", method: "PATCH", json: ["body": text], headers: ["Prefer": "return=minimal"])
