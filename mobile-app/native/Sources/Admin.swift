@@ -72,6 +72,7 @@ final class AdminModel {
     var last: [String: LastMessage] = [:]
     var loaded = false
     var note = ""
+    @ObservationIgnored private var seen: (NSArray, NSArray) = ([], [])
 
     /// Opens the customer a tapped notification was about.
     func open(_ tap: Push.Tap) async {
@@ -94,6 +95,9 @@ final class AdminModel {
             async let a = API.shared.adminClients()
             async let b = API.shared.adminMessages()
             let (rows, chat) = try await (a, b)
+            // Nothing new: leave the screen alone.
+            if loaded, note.isEmpty, seen.0.isEqual(to: rows), seen.1.isEqual(to: chat) { return }
+            seen = (rows as NSArray, chat as NSArray)
             var newest: [String: LastMessage] = [:]
             for m in chat {
                 guard let id = m["business_id"] as? String, newest[id] == nil else { continue }

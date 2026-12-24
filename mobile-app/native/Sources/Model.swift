@@ -201,7 +201,9 @@ final class Store {
     var form = Form() { didSet { if form != oldValue, !hydrating { scheduleSave() } } }
     var done: Set<Step> = []
     var live = false
-    var saveState: SaveState = .idle
+    var saveState: SaveState = .idle { didSet { if saveState == .saved { saves += 1 } } }
+    /// Finished saves, so each one can be shown even when it's too quick to see happening.
+    private(set) var saves = 0
     var messages: [Message] = []
     var unread = false
     var builderStep: Step?
@@ -216,6 +218,9 @@ final class Store {
     let isClient: Bool
     @ObservationIgnored var deleted = false
     @ObservationIgnored private var original: JSON = [:]
+    @ObservationIgnored private var loaded: JSON = [:]
+    /// How many times the screens were refilled, so the checks can tell nothing redraws for no reason.
+    @ObservationIgnored private(set) var fills = 0
 
     init() { isClient = false; api.onSignedOut = { [weak self] in self?.reset() } }
     init(client id: String, data: JSON) { isClient = true; slug = id; screen = .home; hydrate(data) }
@@ -299,6 +304,7 @@ final class Store {
 
     private func hydrate(_ data: JSON) {
         hydrating = true
+        loaded = data; fills += 1
         record = data
         form = Form(raw: raw, accountEmail: isClient ? "" : email)
         let clicked = raw["sectionDoneClicked"] as? [String: Bool] ?? [:]
@@ -311,7 +317,7 @@ final class Store {
     /// Picks up a new preview, payment or change made on the website while the app was closed.
     func refresh() async {
         guard screen == .home, builderStep == nil, saveState != .saving, saveTask == nil else { return }
-        if let row = try? await api.loadBusiness(), saveTask == nil, builderStep == nil {
+        if let row = try? await api.loadBusiness(), saveTask == nil, builderStep == nil, !(row.data as NSDictionary).isEqual(to: loaded) {
             withAnimation(.smooth) { hydrate(row.data) }
         }
         await checkLive()
@@ -323,7 +329,7 @@ final class Store {
         guard let isLive = st["live"] as? Bool else { return }
         // Sites hosted elsewhere keep the status that was saved for them.
         if st["hasSite"] as? Bool != true, live, let u = record["liveUrl"] as? String, !u.contains("sites.brightsite.app") { return }
-        if let u = st["url"] as? String { record["liveUrl"] = u }
+        if let u = st["url"] as? String, record["liveUrl"] as? String != u { record["liveUrl"] = u }
         if isLive != live { withAnimation(.bouncy) { live = isLive } }
     }
 
@@ -487,8 +493,10 @@ final class Store {
         if isClient { return }
         let key = "seen-\(slug)"
         let lastReply = new.last { !$0.mine }?.date.timeIntervalSince1970 ?? 0
-        if tab == .messages && screen == .home { UserDefaults.standard.set(lastReply, forKey: key); unread = false }
-        else { unread = lastReply > UserDefaults.standard.double(forKey: key) }
+        if tab == .messages && screen == .home { UserDefaults.standard.set(lastReply, forKey: key) }
+        // Only when it changes: setting it redraws the tabs, which flickers an open message menu.
+        let now = lastReply > UserDefaults.standard.double(forKey: key)
+        if unread != now { unread = now }
     }
 
     func send(_ text: String) async -> Bool {

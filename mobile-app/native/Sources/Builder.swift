@@ -161,11 +161,33 @@ struct SectionSheet: View {
                 }.padding(22)
             }
             .background(Backdrop()).scrollDismissesKeyboard(.interactively)
+            .overlay(alignment: .bottom) { SavePill(saves: store.saves) }
             .navigationTitle(step.title).navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { SaveNote() }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { store.finish(step); dismiss() }.font(.bright(17, .bold)) }
             }
+        }
+    }
+}
+
+/// Floats at the bottom while someone edits: "Saved" shows briefly, a failed save stays until it works.
+struct SavePill: View {
+    @Environment(Store.self) private var store
+    @State private var show = false
+    @State private var seen: Int
+    init(saves: Int) { _seen = State(initialValue: saves) }
+    var body: some View {
+        ZStack {
+            if show { SaveNote().fixedSize().padding(.horizontal, 16).frame(minHeight: 40).background(.white, in: .capsule).shadow(color: .ink.opacity(0.12), radius: 10, y: 4).transition(.move(edge: .bottom).combined(with: .opacity)) }
+        }
+        .padding(.bottom, 12)
+        .onChange(of: store.saveState) { _, now in if now == .failed { withAnimation(.bouncy) { show = true } } }
+        .task(id: store.saves) {
+            if store.saves == seen { return }
+            seen = store.saves
+            withAnimation(.bouncy) { show = true }
+            try? await Task.sleep(for: .seconds(1.8))
+            if !Task.isCancelled, store.saveState != .failed { withAnimation(.smooth) { show = false } }
         }
     }
 }
@@ -408,6 +430,7 @@ private struct PhotoFields: View {
             LazyVGrid(columns: columns, spacing: 10) {
                 ForEach(store.form.gallery, id: \.self) { u in
                     Color.white.aspectRatio(1, contentMode: .fit).overlay { Photo(url: u) }.clipShape(.rect(cornerRadius: 18, style: .continuous))
+                        .contentShape(.contextMenuPreview, .rect(cornerRadius: 18, style: .continuous))
                         .contextMenu { Button("Remove photo", systemImage: "trash", role: .destructive) { withAnimation(.pop) { store.form.gallery.removeAll { $0 == u } } } }
                         .overlay(alignment: .topTrailing) { remove { store.form.gallery.removeAll { $0 == u } } }
                         .transition(.scale.combined(with: .opacity))

@@ -134,8 +134,14 @@ m.tab = .accounts; m.paths[.accounts] = [Route(id: "sisko-hair", section: s)]; a
         try? checks.joined(separator: "\n").write(toFile: (folder ?? "") + "/checks.txt", atomically: true, encoding: .utf8); exit(0)
     }
 
+    private static var started = false
+    /// Runs apart from the screens, so covering or closing one can't cut it short.
     static func run(_ store: Store) async {
-        guard active else { return }
+        guard active, !started else { return }
+        started = true
+        Task { await checkAll(store) }
+    }
+    private static func checkAll(_ store: Store) async {
         if asAdmin { await runAdmin(store); return }
         for s in UIApplication.shared.connectedScenes { (s as? UIWindowScene)?.sizeRestrictions.map { $0.minimumSize = .init(width: 402, height: 874); $0.maximumSize = .init(width: 402, height: 874) } }
         var checks: [String] = []
@@ -177,6 +183,10 @@ m.tab = .accounts; m.paths[.accounts] = [Route(id: "sisko-hair", section: s)]; a
         try? await store.save(); try? await Task.sleep(for: .seconds(0.3)); check("saving with no change tells nobody", told("details") == 0)
         store.form.phone = "01482 222222"; try? await store.save(); try? await Task.sleep(for: .seconds(0.3)); check("a change after sending tells Tom", told("details") == 1)
         Push.shared.tap = Push.read(["slug": "sisko-hair", "tab": "account"]); try? await Task.sleep(for: .seconds(0.8)); check("tapping an alert opens its tab", store.tab == .account && Push.shared.tap == nil)
+        let top = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first?.rootViewController }.first
+        let sheet = UIHostingController(rootView: SectionSheet(step: .business).environment(store)); sheet.modalPresentationStyle = .fullScreen; top?.present(sheet, animated: false)
+        try? await Task.sleep(for: .seconds(1)); store.form.phone = "01482 333333"; try? await store.save(); await snap("08b-saved", wait: 0.9); await snap("08c-saved-gone", wait: 2.2); sheet.dismiss(animated: false)
+        await store.refresh(); let fills = store.fills; await store.refresh(); await store.refresh(); check("checking for news doesn't redraw anything", store.fills == fills)
         store.tab = .website; await snap("09-building")
         row["previewUrl"] = "https://brightsite.app"; await store.refresh(); check("preview shows Preview ready", store.stage == .ready); await snap("10-preview", wait: 5)
         check("Make live opens the account page", SiteStage.accountPage("https://a.b/v?t=1&r=x").absoluteString == "https://brightsite.app/account/callback.html#open=account&login=https%3A%2F%2Fa.b%2Fv%3Ft%3D1%26r%3Dx")

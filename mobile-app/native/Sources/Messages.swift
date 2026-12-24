@@ -26,16 +26,15 @@ struct MessagesTab: View {
                     Text(store.isClient ? name : "Tom").font(.bright(20, .heavy)).foregroundStyle(Color.ink)
                     Text(store.isClient ? "Customer" : "Your designer").font(.bright(14)).foregroundStyle(Color.soft)
                 }.padding(.vertical, 14)
-                Bubble(message: Message(id: "welcome", mine: store.isClient, body: store.welcome, date: .now), showTime: false)
+                Bubble(message: Message(id: "welcome", mine: store.isClient, body: store.welcome, date: .now), showTime: false) { Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = store.welcome } }
                 ForEach(store.messages) { m in
-                    Bubble(message: m)
-                        .contextMenu {
-                            if m.imageURL == nil { Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = m.body } }
-                            if m.mine && !m.pending {
-                                if m.imageURL == nil { Button("Edit", systemImage: "pencil") { editing = m; text = m.body; typing = true } }
-                                Button("Delete", systemImage: "trash", role: .destructive) { delete(m) }
-                            }
+                    Bubble(message: m) {
+                        if m.imageURL == nil { Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = m.body } }
+                        if m.mine && !m.pending {
+                            if m.imageURL == nil { Button("Edit", systemImage: "pencil") { editing = m; text = m.body; typing = true } }
+                            Button("Delete", systemImage: "trash", role: .destructive) { delete(m) }
                         }
+                    }
                         .transition(.asymmetric(insertion: .scale(scale: 0.5, anchor: m.mine ? .bottomTrailing : .bottomLeading).combined(with: .opacity), removal: .scale(scale: 0.8).combined(with: .opacity)))
                 }
             }.padding(.horizontal, 16).padding(.bottom, 12)
@@ -103,19 +102,25 @@ struct MessagesTab: View {
     }
 }
 
-struct Bubble: View {
+struct Bubble<Menu: View>: View {
     let message: Message
     var showTime = true
+    @ViewBuilder var menu: Menu
     var body: some View {
         VStack(alignment: message.mine ? .trailing : .leading, spacing: 3) {
-            if let url = message.imageURL {
-                Photo(url: url.absoluteString).frame(width: 220, height: 220).background(.white).clipShape(.rect(cornerRadius: 22, style: .continuous))
-            } else {
-                Text(message.body).font(.bright(16)).foregroundStyle(message.mine ? .white : Color.ink).tint(message.mine ? .white : .brandDeep)
-                    .padding(.horizontal, 16).padding(.vertical, 11)
-                    .background(message.mine ? AnyShapeStyle(Color.brand.gradient) : AnyShapeStyle(.white), in: .rect(cornerRadius: 22, style: .continuous))
-                    .shadow(color: .ink.opacity(0.05), radius: 6, y: 3)
+            // The long press belongs to the bubble alone, so only the bubble lifts up.
+            Group {
+                if let url = message.imageURL {
+                    Photo(url: url.absoluteString).frame(width: 220, height: 220).background(.white).clipShape(.rect(cornerRadius: 22, style: .continuous))
+                } else {
+                    Text(message.body).font(.bright(16)).foregroundStyle(message.mine ? .white : Color.ink).tint(message.mine ? .white : .brandDeep)
+                        .padding(.horizontal, 16).padding(.vertical, 11)
+                        .background(message.mine ? AnyShapeStyle(Color.brand.gradient) : AnyShapeStyle(.white), in: .rect(cornerRadius: 22, style: .continuous))
+                }
             }
+            .contentShape(.contextMenuPreview, .rect(cornerRadius: 22, style: .continuous))
+            .contextMenu { menu }
+            .shadow(color: .ink.opacity(message.imageURL == nil ? 0.05 : 0), radius: 6, y: 3)
             if showTime {
                 Text(message.pending ? "Sending…" : message.date.formatted(Calendar.current.isDateInToday(message.date) ? .dateTime.hour().minute() : .dateTime.day().month().hour().minute()))
                     .font(.bright(11)).foregroundStyle(Color.soft).padding(.horizontal, 8).contentTransition(.opacity)
