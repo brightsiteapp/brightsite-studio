@@ -793,11 +793,12 @@
   #headerStatusPill{color:var(--stage-ink);background:color-mix(in srgb,var(--stage) 13%,#fff);box-shadow:0 3px 14px color-mix(in srgb,var(--stage) 24%,transparent);transition:color .6s,background-color .6s,box-shadow .6s}
   #headerStatusPill .dot{position:relative;width:7px;height:7px;background:var(--stage)}
   #headerStatusPill .dot::after{content:'';position:absolute;inset:0;border-radius:50%;background:var(--stage);animation:stagePulse 2.6s ease-out infinite}
-  body[data-stage="offline"] #headerStatusPill .dot::after{animation:none}
+  body[data-stage="offline"] #headerStatusPill .dot::after,body[data-stage="live"] #headerStatusPill .dot::after{animation:none}
   @keyframes stagePulse{0%{transform:scale(1);opacity:.5}70%,100%{transform:scale(3.2);opacity:0}}
   body::before{content:'';position:fixed;inset:-15%;z-index:-1;pointer-events:none;
     background:radial-gradient(38% 34% at 82% 12%,color-mix(in srgb,var(--stage) 17%,transparent),transparent 100%),radial-gradient(42% 38% at 10% 92%,rgba(59,130,246,.11),transparent 100%);
     animation:stageDrift 24s ease-in-out infinite alternate}
+  body[data-stage="live"]::before{animation:none} /* customers see Live every day: keep it still */
   @keyframes stageDrift{from{transform:translate3d(-2%,-1%,0) scale(1)}to{transform:translate3d(3%,3%,0) scale(1.08)}}
   #deskPreview:not(.mobile-view){background:transparent}
 </style>
