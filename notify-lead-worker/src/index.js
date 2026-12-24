@@ -217,12 +217,22 @@ async function verifyStripeSignature(rawBody, signature, secret) {
   return signatures.some(candidate => sameSignature(candidate, digest));
 }
 
-// Emails from the website's own server (api/_lib/email.js). Signed with a secret only the two
-// servers hold, so nobody else can send mail as BrightSite through this public address.
+// Emails from the website's own server (api/_lib/email.js). The server signs each one with a private
+// key and publishes the matching public key, so nobody else can send mail as BrightSite from here.
+const EMAIL_KEY_URL = 'https://api.brightsite.app/api/lookup?fn=email-key';
+async function signedByServer(raw, header) {
+  const [, t, sig] = /^t=(\d+),ed=([A-Za-z0-9+/=]{88})$/.exec(header || '') || [];
+  if (!t || Math.abs(Date.now() / 1000 - Number(t)) > 300) return false;
+  const res = await fetch(EMAIL_KEY_URL);
+  if (!res.ok) return false;
+  const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey('raw', bytes((await res.json()).key), { name: 'Ed25519' }, false, ['verify']);
+  return crypto.subtle.verify({ name: 'Ed25519' }, key, bytes(sig), new TextEncoder().encode(`${t}.${raw}`));
+}
+
 async function handleServerEmail(req, env) {
   const raw = await req.text();
-  const ok = env.STRIPE_SECRET_KEY && await verifyStripeSignature(raw, req.headers.get('X-BrightSite-Signature'), `brightsite-email:${env.STRIPE_SECRET_KEY}`);
-  if (!ok) return Response.json({ error: 'Not allowed' }, { status: 401 });
+  if (!await signedByServer(raw, req.headers.get('X-BrightSite-Signature'))) return Response.json({ error: 'Not allowed' }, { status: 401 });
   const { to, subject, html, text, key, headers } = JSON.parse(raw);
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',

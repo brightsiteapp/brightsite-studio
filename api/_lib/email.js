@@ -21,15 +21,25 @@ export function renderEmail({ heading, paragraphs, button, unsubscribe }) {
 </table></td></tr></table></body></html>`;
 }
 
+// Signing key, worked out from a secret this server already has. Only the public half is ever shared.
+function signingKey() {
+  const seed = crypto.createHmac('sha256', process.env.SUPABASE_SERVICE_ROLE_KEY).update('brightsite-email-signing').digest();
+  return crypto.createPrivateKey({ key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), seed]), format: 'der', type: 'pkcs8' });
+}
+export function emailPublicKey(req, res) {
+  const der = crypto.createPublicKey(signingKey()).export({ format: 'der', type: 'spki' });
+  res.status(200).json({ key: der.subarray(-32).toString('base64') });
+}
+
 export async function sendEmail({ to, subject, key, headers, ...content }) {
-  if (!process.env.STRIPE_SECRET_KEY || !to) return false;
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY || !to) return false;
   const lines = [content.heading, ...content.paragraphs, content.button && `${content.button.label}: ${content.button.url}`,
     'Just reply to this email if you need anything.', content.unsubscribe && `Stop these reminders: ${content.unsubscribe}`];
   try {
     const body = JSON.stringify({ to, subject, html: renderEmail(content), text: lines.filter(Boolean).join('\n\n'), key, headers });
     const t = Math.floor(Date.now() / 1000);
-    const v1 = crypto.createHmac('sha256', `brightsite-email:${process.env.STRIPE_SECRET_KEY}`).update(`${t}.${body}`).digest('hex');
-    const res = await fetch(SEND_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-BrightSite-Signature': `t=${t},v1=${v1}` }, body });
+    const ed = crypto.sign(null, Buffer.from(`${t}.${body}`), signingKey()).toString('base64');
+    const res = await fetch(SEND_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-BrightSite-Signature': `t=${t},ed=${ed}` }, body });
     if (!res.ok) console.error('Email failed:', res.status, (await res.text()).slice(0, 200));
     return res.ok;
   } catch (err) { console.error('Email failed:', err.message); return false; }
