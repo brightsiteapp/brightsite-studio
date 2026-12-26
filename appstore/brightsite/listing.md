@@ -7,7 +7,7 @@ App ID 6851634842 · bundle app.brightsite.mobile · iPhone only · Category: Bu
 **Age rating:** 4+ (terms: 18 to buy or hold an account, under 18s only through a parent's account)
 **Promotional text:** Tell us about your business in seven simple steps and a real designer builds your website. Chat to them, ask for changes and go live from your phone.
 
-**Keywords:** builder,designer,salon,trades,online,booking,domain,hosting,shop,maker,barber,cafe,page,analytics,store
+**Keywords:** builder,designer,salon,trades,online,booking,domain,hosting,shop,maker,barber,cafe,page,analytics
 
 ## Description
 A website for your business, built for you by a real designer.
