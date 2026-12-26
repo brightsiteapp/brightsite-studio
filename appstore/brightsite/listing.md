@@ -1,12 +1,13 @@
-# BrightSite: App Store listing (2.0.0, first release)
+# BrightSite: App Store listing (2.0.1)
 
 App ID 6851634842 · bundle app.brightsite.mobile · iPhone only · Category: Business (second: Productivity)
 
-**Name:** BrightSite
-**Subtitle:** Your website, made for you
+**Name:** BrightSite - Website Dashboard
+**Subtitle:** Web design for small business
+**Age rating:** 4+ (terms: 18 to buy or hold an account, under 18s only through a parent's account)
 **Promotional text:** Tell us about your business in seven simple steps and a real designer builds your website. Chat to them, ask for changes and go live from your phone.
 
-**Keywords:** website builder,web design,small business,designer,salon,trades,online,booking,domain,hosting,shop
+**Keywords:** builder,designer,salon,trades,online,booking,domain,hosting,shop,maker,barber,cafe,page,analytics,store
 
 ## Description
 A website for your business, built for you by a real designer.
@@ -26,7 +27,7 @@ GO LIVE WHEN YOU'RE HAPPY
 Switch your website on or off whenever you like, and update your prices, hours and photos in seconds.
 
 SEE WHO'S VISITING
-Find out how many people looked at your website and how many called, messaged or asked for directions.
+Find out how many people looked at your website, whether they were on mobile or desktop, and how many called, messaged or asked for directions.
 
 GOOD TO KNOW
 It costs nothing to have your website built and see your preview. Keeping it online needs a BrightSite hosting plan, which you set up on our website. There is nothing to buy in the app.
@@ -40,4 +41,4 @@ Privacy: https://brightsite.app/terms.html#privacy
 3. Drop in your photos. Your logo, your work, your style.
 4. Chat to your designer. Ask for changes any time.
 5. Go live with one tap. Switch your website on or off.
-6. See who's visiting. Visitors, calls and messages at a glance.
+6. See who's visiting. Mobile or desktop, calls and messages.

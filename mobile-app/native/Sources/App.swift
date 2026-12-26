@@ -50,7 +50,7 @@ struct Splash: View {
         ZStack {
             Color.brand.ignoresSafeArea()
             Image("LaunchLogo").overlay(alignment: .topLeading) { dot.position(x: 400 * Self.k, y: 8 * Self.k) }
-                .ignoresSafeArea()
+                .frame(maxWidth: .infinity, maxHeight: .infinity).ignoresSafeArea() // centred on the whole screen, as the launch screen is
         }
         .accessibilityElement().accessibilityLabel("BrightSite")
         .task {

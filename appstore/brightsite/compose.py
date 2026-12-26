@@ -7,7 +7,7 @@ SHOTS = [("1","1-website","A website you’ll love.","Designed for your business
  ("3","3-photos","Drop in your photos.","Your logo, your work, your style."),
  ("4","4-chat","Chat to your designer.","Ask for changes any time."),
  ("1b","5-live","Go live with one tap.","Switch your website on or off."),
- ("5","6-visitors","See who’s visiting.","Visitors, calls and messages at a glance.")]
+ ("5","6-visitors","See who’s visiting.","Mobile or desktop, calls and messages.")]
 F = "/System/Library/Fonts/Avenir Next.ttc"
 W, H = 1206, 2622
 def font(size, idx): return ImageFont.truetype(F, size, index=idx)
